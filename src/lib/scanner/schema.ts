@@ -1,8 +1,8 @@
-import { parse } from "libpg-query";
 import type {
   FunctionState,
   ParseErrorCategory,
   ParseFailure,
+  ParseQuery,
   PolicyState,
   RoleRef,
   ScannedFile,
@@ -32,7 +32,10 @@ export interface SchemaBuild {
 // functions are keyed maps so a later CREATE OR REPLACE or ALTER overwrites the
 // earlier definition; DROP removes them. A file that fails to parse is recorded
 // as a parse failure and contributes nothing — the scan is then incomplete.
-export async function buildSchema(files: ScannedFile[]): Promise<SchemaBuild> {
+export async function buildSchema(
+  files: ScannedFile[],
+  parseQuery: ParseQuery,
+): Promise<SchemaBuild> {
   const sql = files
     .filter((f) => f.path.toLowerCase().endsWith(".sql"))
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -48,7 +51,7 @@ export async function buildSchema(files: ScannedFile[]): Promise<SchemaBuild> {
   for (const file of sql) {
     let stmts: unknown[];
     try {
-      const result = await parse(file.content);
+      const result = await parseQuery(file.content);
       stmts = Array.isArray(result.stmts) ? result.stmts : [];
     } catch (error) {
       parseFailures.push({

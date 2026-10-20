@@ -48,6 +48,14 @@ export interface ScannedFile {
   content: string;
 }
 
+// The parser the engine runs SQL through, injected rather than imported. The CLI
+// passes Node's `libpg-query`; the browser Worker passes its WASM adapter. The
+// engine core (schema.ts, orchestrate.ts) never imports a parser implementation,
+// so bundling it for the browser does not pull the Node libpg-query glue. The
+// shape is the one field the schema builder reads: a statement list. A failure
+// must throw with `sqlDetails.cursorPosition` (0-based) and `sqlDetails.message`.
+export type ParseQuery = (sql: string) => Promise<{ stmts: unknown[] }>;
+
 // A schema rule is a pure function from the final schema state to findings. It
 // sees the whole migration set at once because RLS enablement, a policy, or a
 // view can be defined in a different file than the table it governs.
