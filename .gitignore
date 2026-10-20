@@ -42,3 +42,7 @@ next-env.d.ts
 
 # cli build output (compiled with tsc -p tsconfig.cli.json)
 /dist/
+
+# local sample scan output (scratch; never committed)
+/report.json
+/report.sarif
