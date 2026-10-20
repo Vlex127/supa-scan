@@ -3,28 +3,23 @@ import { join, relative, resolve, sep } from "node:path";
 import { runScan } from "../lib/scanner";
 import type { ScanResult, ScannedFile } from "../lib/scanner/types";
 import { isScannable, isVendoredFile } from "../lib/scanner/scope";
+import {
+  DEFAULT_CAPS,
+  EXCLUDED_DIRS,
+  MAX_SKIP_SAMPLE,
+  emptySkipCounts,
+  type Caps,
+  type SkippedFile,
+  type SkipReason,
+} from "../lib/scanner/caps";
 
 export class UsageError extends Error {}
 
-export interface Caps {
-  maxFiles: number;
-  maxFileSizeBytes: number;
-}
-
-// Conservative hostile-input limits. A Supabase project's tracked migrations and
-// source are small text files; anything past these bounds is either noise
-// (vendored code, blobs) or an attempt to exhaust the scanner's memory / time.
-export const DEFAULT_CAPS: Caps = {
-  maxFiles: 5000,
-  maxFileSizeBytes: 1024 * 1024, // 1 MiB per file
-};
-
-export type SkipReason = "size" | "count" | "binary" | "symlink" | "unreadable";
-
-export interface SkippedFile {
-  path: string;
-  reason: SkipReason;
-}
+// Caps and the skip vocabulary live in the shared, node-free caps module so the
+// browser collector enforces the exact same limits. Re-exported here so existing
+// importers (main.ts, output.ts, tests) are unaffected by the move.
+export { DEFAULT_CAPS, MAX_SKIP_SAMPLE } from "../lib/scanner/caps";
+export type { Caps, SkipReason, SkippedFile } from "../lib/scanner/caps";
 
 export interface CollectionResult {
   files: ScannedFile[];
@@ -42,9 +37,6 @@ export interface CollectionResult {
   // lockfiles) are excluded by design and never count as incomplete.
   inputIncomplete: boolean;
 }
-
-const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "third_party", ".git", ".next", ".turbo"]);
-const MAX_SKIP_SAMPLE = 1000;
 
 // isScannable / isVendoredFile come from the shared scope module, so the collector
 // and the source rules can never disagree about which files count. Widening scope to
@@ -76,13 +68,7 @@ export function collectFiles(root: string, caps: Caps = DEFAULT_CAPS): Collectio
 
   const files: ScannedFile[] = [];
   const skipped: SkippedFile[] = [];
-  const skipCounts: Record<SkipReason, number> = {
-    size: 0,
-    count: 0,
-    binary: 0,
-    symlink: 0,
-    unreadable: 0,
-  };
+  const skipCounts = emptySkipCounts();
   let skippedTotal = 0;
   let inputIncomplete = false;
 
