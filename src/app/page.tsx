@@ -1,8 +1,21 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import type { Finding, ScanResult, ScannedFile, Severity } from "../lib/scanner/types";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ScanResult, ScannedFile, Severity } from "../lib/scanner/types";
 import { RULE_METADATA, implementedRuleIds } from "../lib/scanner/rule-metadata";
+import {
+  EMPTY_FILTER,
+  ReportError,
+  distinctRuleIds,
+  filterFindings,
+  groupByFile,
+  parseReport,
+  severityCounts,
+  viewFromScanResult,
+  type ReportFilter,
+  type ReportView,
+  type ViewFinding,
+} from "../web/report-view";
 
 // Hard time limit for a scan. If the parser or a large input hangs, the worker is
 // terminated and the result is reported as incomplete rather than freezing the tab.
@@ -31,37 +44,41 @@ as $$
   select count(*) from public.todos;
 $$;`;
 
-const SEVERITY_RANK: Record<Severity, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  info: 4,
-};
-
 // Dot colour plus a text label (shape never relies on colour alone — WCAG).
 const SEVERITY_STYLE: Record<Severity, { dot: string; chip: string; label: string }> = {
   critical: { dot: "bg-red-600", chip: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200", label: "Critical" },
   high: { dot: "bg-orange-600", chip: "border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200", label: "High" },
   medium: { dot: "bg-amber-500", chip: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200", label: "Medium" },
-  low: { dot: "bg-sky-600", chip: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200", label: "Low" },
+  low: { dot: "bg-sky-600", chip: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-neutral-300", label: "Low" },
   info: { dot: "bg-neutral-500", chip: "border-neutral-300 bg-neutral-50 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300", label: "Info" },
 };
 
-type ScanState =
-  | { phase: "idle" }
-  | { phase: "scanning" }
-  | { phase: "done"; files: ScannedFile[]; result: ScanResult }
-  | { phase: "error"; message: string };
+type Mode = "scan" | "report";
 
-function toFiles(sql: string): ScannedFile[] {
-  return [{ path: "input.sql", content: sql }];
-}
-
+// The panel below renders a single normalized `ReportView`, whether it came from a
+// live in-browser scan or a report file the CLI produced. The two input paths only
+// differ in how they populate that view (and the file-count caption).
 export default function ScanPage() {
+  const [mode, setMode] = useState<Mode>("scan");
   const [sql, setSql] = useState("");
-  const [state, setState] = useState<ScanState>({ phase: "idle" });
+  const [scanning, setScanning] = useState(false);
+  const [view, setView] = useState<ReportView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Scan-only caption ("across N scanned files"); null for a loaded report.
+  const [scannedFiles, setScannedFiles] = useState<number | null>(null);
+  const [filter, setFilter] = useState<ReportFilter>(EMPTY_FILTER);
   const workerRef = useRef<Worker | null>(null);
+
+  const switchMode = useCallback((next: Mode) => {
+    if (next === mode) return;
+    workerRef.current?.terminate();
+    setMode(next);
+    setView(null);
+    setError(null);
+    setScannedFiles(null);
+    setFilter(EMPTY_FILTER);
+    setScanning(false);
+  }, [mode]);
 
   const scan = useCallback(() => {
     workerRef.current?.terminate();
@@ -69,11 +86,15 @@ export default function ScanPage() {
       type: "module",
     });
     workerRef.current = worker;
-    setState({ phase: "scanning" });
+    setScanning(true);
+    setError(null);
+
+    const files: ScannedFile[] = [{ path: "input.sql", content: sql }];
 
     const timer = setTimeout(() => {
       worker.terminate();
-      setState({ phase: "error", message: "Scan timed out after 30s; the input may be too large." });
+      setScanning(false);
+      setError("Scan timed out after 30s; the input may be too large.");
     }, SCAN_TIMEOUT_MS);
 
     worker.onmessage = (event: MessageEvent<
@@ -81,41 +102,65 @@ export default function ScanPage() {
       | { id: number; ok: false; error: string }
     >) => {
       clearTimeout(timer);
+      setScanning(false);
       const msg = event.data;
       if (msg.ok) {
-        setState({ phase: "done", files: toFiles(sql), result: msg.result });
+        setView(viewFromScanResult(msg.result));
+        setScannedFiles(files.length);
+        setFilter(EMPTY_FILTER);
       } else {
-        setState({ phase: "error", message: msg.error });
+        setError(msg.error);
       }
       worker.terminate();
     };
 
     worker.onerror = (event) => {
       clearTimeout(timer);
-      setState({ phase: "error", message: event.message || "The scan worker failed to load." });
+      setScanning(false);
+      setError(event.message || "The scan worker failed to load.");
       worker.terminate();
     };
 
-    worker.postMessage({ id: 1, files: toFiles(sql) });
+    worker.postMessage({ id: 1, files });
   }, [sql]);
+
+  const openReport = useCallback(async (file: File) => {
+    setError(null);
+    try {
+      // Read entirely client-side; the bytes never leave the browser (see CSP
+      // connect-src 'self'). text() decodes without any upload or network fetch.
+      const text = await file.text();
+      setView(parseReport(text));
+      setScannedFiles(null);
+      setFilter(EMPTY_FILTER);
+    } catch (err) {
+      setView(null);
+      setError(err instanceof ReportError ? err.message : "Could not read that file.");
+    }
+  }, []);
 
   return (
     <div className="min-h-full">
       <Header />
       <div className="mx-auto grid w-full max-w-5xl gap-8 px-6 py-10 lg:grid-cols-[1.3fr_1fr]">
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-6">
           <Intro />
-          <ScanCard
-            sql={sql}
-            setSql={setSql}
-            scan={scan}
-            disabled={state.phase === "scanning" || sql.trim() === ""}
-            scanning={state.phase === "scanning"}
-          />
-          <Results state={state} />
+          <ModeTabs mode={mode} onChange={switchMode} />
+          {mode === "scan" ? (
+            <ScanCard
+              sql={sql}
+              setSql={setSql}
+              scan={scan}
+              disabled={scanning || sql.trim() === ""}
+              scanning={scanning}
+            />
+          ) : (
+            <ReportCard onOpen={openReport} />
+          )}
+          <ReportPanel view={view} error={error} scannedFiles={scannedFiles} filter={filter} setFilter={setFilter} />
         </div>
         <aside className="flex flex-col gap-8">
-          <PrivacyNote />
+          <PrivacyNote mode={mode} />
           <WhatItChecks />
           <Limitations />
         </aside>
@@ -145,28 +190,61 @@ function Intro() {
         Static security checks for Supabase projects
       </h1>
       <p className="text-[15px] leading-7 text-neutral-600 dark:text-neutral-400">
-        Paste your migrations and SQL. supa-scan parses them with the real PostgreSQL
-        parser, replays them in order to build the final schema state, and checks a fixed
-        set of rules — missing row-level security, permissive policies, views that bypass
-        RLS, <code className="font-mono text-[0.9em]">SECURITY DEFINER</code> functions,
-        and leaked <code className="font-mono text-[0.9em]">service_role</code> keys. It is
-        the same engine behind the CLI and the GitHub Action. Nothing is uploaded.
+        Paste your migrations and SQL, or open a report the CLI produced. supa-scan parses
+        SQL with the real PostgreSQL parser, replays migrations in order to build the final
+        schema state, and checks a fixed set of rules — missing row-level security,
+        permissive policies, views that bypass RLS,{" "}
+        <code className="font-mono text-[0.9em]">SECURITY DEFINER</code> functions, and
+        leaked <code className="font-mono text-[0.9em]">service_role</code> keys. It is the
+        same engine behind the CLI and the GitHub Action. Nothing is uploaded.
       </p>
     </section>
   );
 }
 
-function PrivacyNote() {
+function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (next: Mode) => void }) {
+  return (
+    <div role="tablist" aria-label="Input mode" className="inline-flex w-fit rounded-lg border border-neutral-200 p-1 dark:border-neutral-800">
+      {(["scan", "report"] as const).map((value) => (
+        <button
+          key={value}
+          role="tab"
+          type="button"
+          aria-selected={mode === value}
+          onClick={() => onChange(value)}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            mode === value
+              ? "bg-indigo-600 text-white"
+              : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+          }`}
+        >
+          {value === "scan" ? "Scan in browser" : "Open a report"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PrivacyNote({ mode }: { mode: Mode }) {
   return (
     <section className="rounded-lg border border-neutral-200 p-4 text-sm dark:border-neutral-800">
       <h2 className="font-semibold">Your code never leaves your browser</h2>
       <p className="mt-1 leading-6 text-neutral-600 dark:text-neutral-400">
-        The scan runs in a Web Worker against a copy of the parser compiled to WebAssembly.
-        There is no server, no upload, and no storage of what you scan.
+        {mode === "scan" ? (
+          <>
+            The scan runs in a Web Worker against a copy of the parser compiled to
+            WebAssembly. There is no server, no upload, and no storage of what you scan.
+          </>
+        ) : (
+          <>
+            The report file is read in memory by this page and rendered — it is never
+            uploaded, and nothing about your findings is stored.
+          </>
+        )}
       </p>
       <p className="mt-2 leading-6 text-neutral-600 dark:text-neutral-400">
-        Verify it: open DevTools → Network, clear it, then run a scan. You will see the
-        page&apos;s own files load once, and{" "}
+        Verify it: open DevTools → Network, clear it, then act. You will see the page&apos;s
+        own files load once, and{" "}
         <span className="font-medium text-neutral-800 dark:text-neutral-200">
           nothing after that
         </span>{" "}
@@ -233,81 +311,264 @@ function ScanCard({
   );
 }
 
-function Results({ state }: { state: ScanState }) {
-  if (state.phase === "idle" || state.phase === "scanning") return null;
-
-  if (state.phase === "error") {
-    return (
-      <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-        {state.message}
+function ReportCard({ onOpen }: { onOpen: (file: File) => Promise<void> }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+      <label htmlFor="report" className="text-sm font-medium">
+        supa-scan report (.json or .sarif)
+      </label>
+      <p className="text-xs leading-5 text-neutral-600 dark:text-neutral-400">
+        Produce one with the CLI:{" "}
+        <code className="font-mono text-[0.9em]">supa-scan --format json &gt; report.json</code>{" "}
+        or{" "}
+        <code className="font-mono text-[0.9em]">--format sarif</code>. Choose the file to
+        view it here — it stays on your machine.
       </p>
-    );
-  }
+      <input
+        id="report"
+        ref={inputRef}
+        type="file"
+        accept=".json,.sarif,application/json"
+        className="block w-full text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void onOpen(file);
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="inline-flex h-10 w-fit items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
+      >
+        Choose a report
+      </button>
+    </section>
+  );
+}
 
-  const { result, files } = state;
-  const counts = summarize(result.findings);
-  const byFile = groupByFile(result.findings);
+function ReportPanel({
+  view,
+  error,
+  scannedFiles,
+  filter,
+  setFilter,
+}: {
+  view: ReportView | null;
+  error: string | null;
+  scannedFiles: number | null;
+  filter: ReportFilter;
+  setFilter: (next: ReportFilter) => void;
+}) {
+  const shown = useMemo(
+    () => (view ? filterFindings(view.findings, filter) : []),
+    [view, filter],
+  );
+  const byFile = useMemo(() => groupByFile(shown), [shown]);
+  const allSeverities = useMemo(() => (view ? severityCounts(view.findings) : []), [view]);
+  const allRules = useMemo(() => (view ? distinctRuleIds(view.findings) : []), [view]);
 
   return (
     <section className="flex flex-col gap-4" aria-live="polite">
-      {!result.complete && (
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          <span className="font-semibold">Incomplete scan.</span> Some SQL could not be
-          parsed, so it was not analyzed. A clean result here does not mean a clean project.
+      {error && (
+        <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+          {error}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">
-          {result.findings.length === 0
-            ? "No findings"
-            : `${result.findings.length} finding${result.findings.length === 1 ? "" : "s"}`}
-        </span>
-        <span className="text-sm text-neutral-500">
-          across {files.length} scanned file{files.length === 1 ? "" : "s"}
-        </span>
-        {counts.map(({ severity, n }) => (
-          <span
-            key={severity}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${SEVERITY_STYLE[severity].chip}`}
-          >
-            <span className={`h-2 w-2 rounded-full ${SEVERITY_STYLE[severity].dot}`} aria-hidden />
-            {SEVERITY_STYLE[severity].label} · {n}
-          </span>
-        ))}
-      </div>
-
-      {result.findings.length === 0 ? (
-        <ScannedList files={files} note="Nothing flagged. This reflects only the files above." />
-      ) : (
-        <div className="flex flex-col gap-5">
-          {byFile.map(([file, findings]) => (
-            <div key={file} className="flex flex-col gap-2">
-              <h3 className="overflow-x-auto whitespace-nowrap font-mono text-xs text-neutral-500">
-                {file}
-              </h3>
-              {findings.map((finding, index) => (
-                <FindingRow key={`${finding.ruleId}-${index}`} finding={finding} />
-              ))}
-            </div>
-          ))}
-        </div>
+      {!view && !error && (
+        <p className="text-sm text-neutral-500">
+          Results appear here. Nothing is sent anywhere.
+        </p>
       )}
 
-      {result.parseFailures.length > 0 && (
-        <ul className="flex flex-col gap-1 border-t border-neutral-200 pt-3 text-xs text-neutral-500 dark:border-neutral-800">
-          {result.parseFailures.map((failure, index) => (
-            <li key={index} className="overflow-x-auto whitespace-nowrap font-mono">
-              could not parse {failure.file}:{failure.line} ({failure.category})
-            </li>
-          ))}
-        </ul>
+      {view && (
+        <>
+          {!view.complete && (
+            <div className="flex flex-col gap-2">
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                <span className="font-semibold">Incomplete.</span>{" "}
+                {view.parseFailures.length > 0
+                  ? "Some SQL could not be parsed, so it was not analyzed. A clean result here does not mean a clean project."
+                  : "The scan did not finish successfully. A clean result here does not mean a clean project."}
+              </p>
+              {view.notes.length > 0 && (
+                <ul className="flex flex-col gap-1 rounded-md border border-neutral-200 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                  {view.notes.map((note, i) => (
+                    <li key={i} className="overflow-x-auto whitespace-pre-wrap break-words font-mono">
+                      {note}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">
+              {view.findings.length === 0
+                ? "No findings"
+                : `${shown.length} of ${view.findings.length} finding${view.findings.length === 1 ? "" : "s"}`}
+            </span>
+            {scannedFiles !== null && (
+              <span className="text-sm text-neutral-500">
+                across {scannedFiles} scanned file{scannedFiles === 1 ? "" : "s"}
+              </span>
+            )}
+            {view.source !== "scan" && (
+              <span className="text-sm text-neutral-500">loaded from report</span>
+            )}
+            {allSeverities.map(({ severity, n }) => (
+              <span
+                key={severity}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${SEVERITY_STYLE[severity].chip}`}
+              >
+                <span className={`h-2 w-2 rounded-full ${SEVERITY_STYLE[severity].dot}`} aria-hidden />
+                {SEVERITY_STYLE[severity].label} · {n}
+              </span>
+            ))}
+          </div>
+
+          {view.findings.length > 0 && (
+            <FilterBar filter={filter} setFilter={setFilter} severities={allSeverities.map((s) => s.severity)} rules={allRules} />
+          )}
+
+          {view.findings.length === 0 ? (
+            <p className="rounded-lg border border-neutral-200 p-3 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              Nothing flagged. This reflects only the files in this result.
+            </p>
+          ) : byFile.length === 0 ? (
+            <p className="text-sm text-neutral-500">No findings match the current filters.</p>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {byFile.map(([file, findings]) => (
+                <div key={file} className="flex flex-col gap-2">
+                  <h3 className="overflow-x-auto whitespace-nowrap font-mono text-xs text-neutral-500">
+                    {file}
+                  </h3>
+                  {findings.map((finding, index) => (
+                    <FindingRow key={`${finding.ruleId}-${index}`} finding={finding} />
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {view.parseFailures.length > 0 && (
+            <ul className="flex flex-col gap-1 border-t border-neutral-200 pt-3 text-xs text-neutral-500 dark:border-neutral-800">
+              {view.parseFailures.map((failure, index) => (
+                <li key={index} className="overflow-x-auto whitespace-nowrap font-mono">
+                  could not parse {failure.file}:{failure.line} ({failure.category})
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );
 }
 
-function FindingRow({ finding }: { finding: Finding }) {
+function isFilterEmpty(filter: ReportFilter): boolean {
+  return filter.severities.length === 0 && filter.ruleIds.length === 0 && filter.query === "";
+}
+
+function FilterBar({
+  filter,
+  setFilter,
+  severities,
+  rules,
+}: {
+  filter: ReportFilter;
+  setFilter: (next: ReportFilter) => void;
+  severities: Severity[];
+  rules: string[];
+}) {
+  const toggleSeverity = (value: Severity) =>
+    setFilter({
+      ...filter,
+      severities: filter.severities.includes(value)
+        ? filter.severities.filter((s) => s !== value)
+        : [...filter.severities, value],
+    });
+  const toggleRule = (value: string) =>
+    setFilter({
+      ...filter,
+      ruleIds: filter.ruleIds.includes(value)
+        ? filter.ruleIds.filter((r) => r !== value)
+        : [...filter.ruleIds, value],
+    });
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+      <input
+        type="search"
+        value={filter.query}
+        onChange={(event) => setFilter({ ...filter, query: event.target.value })}
+        placeholder="Filter by file path…"
+        aria-label="Filter findings by file path"
+        className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-900"
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {severities.map((severity) => (
+          <Toggle
+            key={severity}
+            active={filter.severities.includes(severity)}
+            onClick={() => toggleSeverity(severity)}
+          >
+            <span className={`h-2 w-2 rounded-full ${SEVERITY_STYLE[severity].dot}`} aria-hidden />
+            {SEVERITY_STYLE[severity].label}
+          </Toggle>
+        ))}
+      </div>
+      {rules.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {rules.map((rule) => (
+            <Toggle key={rule} active={filter.ruleIds.includes(rule)} onClick={() => toggleRule(rule)}>
+              <span className="font-mono text-xs">{rule}</span>
+            </Toggle>
+          ))}
+        </div>
+      )}
+      {!isFilterEmpty(filter) && (
+        <button
+          type="button"
+          onClick={() => setFilter(EMPTY_FILTER)}
+          className="w-fit text-xs font-medium text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+        >
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Toggle({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+        active
+          ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
+          : "border-neutral-300 text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-900"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function FindingRow({ finding }: { finding: ViewFinding }) {
   const style = SEVERITY_STYLE[finding.severity];
   return (
     <article className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
@@ -317,34 +578,20 @@ function FindingRow({ finding }: { finding: Finding }) {
           {style.label}
         </span>
         <span className="font-mono text-xs">{finding.ruleId}</span>
-        <span className="ml-auto font-mono text-xs text-neutral-500">
-          line {finding.line}
-        </span>
+        {finding.object && <span className="font-mono text-xs text-neutral-500">{finding.object}</span>}
+        <span className="ml-auto font-mono text-xs text-neutral-500">line {finding.line}</span>
       </div>
       {finding.evidence && (
         <p className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
           {finding.evidence}
         </p>
       )}
-      <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
-        {finding.remediation}
-      </p>
+      {finding.remediation && (
+        <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+          {finding.remediation}
+        </p>
+      )}
     </article>
-  );
-}
-
-function ScannedList({ files, note }: { files: ScannedFile[]; note: string }) {
-  return (
-    <div className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
-      <p className="text-neutral-600 dark:text-neutral-400">{note}</p>
-      <ul className="mt-2 flex flex-col gap-1">
-        {files.map((file) => (
-          <li key={file.path} className="overflow-x-auto whitespace-nowrap font-mono text-xs text-neutral-500">
-            {file.path}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -409,24 +656,4 @@ function SiteFooter() {
       </div>
     </footer>
   );
-}
-
-function summarize(findings: Finding[]): { severity: Severity; n: number }[] {
-  const tally = new Map<Severity, number>();
-  for (const finding of findings) {
-    tally.set(finding.severity, (tally.get(finding.severity) ?? 0) + 1);
-  }
-  return [...tally.entries()]
-    .map(([severity, n]) => ({ severity, n }))
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
-}
-
-function groupByFile(findings: Finding[]): [string, Finding[]][] {
-  const groups = new Map<string, Finding[]>();
-  for (const finding of findings) {
-    const bucket = groups.get(finding.file);
-    if (bucket) bucket.push(finding);
-    else groups.set(finding.file, [finding]);
-  }
-  return [...groups.entries()];
 }
