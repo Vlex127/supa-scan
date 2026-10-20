@@ -1,4 +1,5 @@
 import type { Severity } from "../lib/scanner/types";
+import type { WebCollection } from "./collect";
 
 // The normalized shape the web UI renders, whether findings come from a live
 // in-browser scan or from a report file the CLI produced (JSON or SARIF). Report
@@ -190,18 +191,32 @@ export function parseReport(text: string): ReportView {
 }
 
 // ── Live scan → view (shared renderer input) ────────────────────────────────
-export function viewFromScanResult(result: {
-  complete: boolean;
-  findings: ViewFinding[];
-  parseFailures: ViewParseFailure[];
-}): ReportView {
+export function viewFromScanResult(
+  result: {
+    complete: boolean;
+    findings: ViewFinding[];
+    parseFailures: ViewParseFailure[];
+  },
+  collection?: WebCollection,
+): ReportView {
+  // A dropped scannable file (oversize, count, binary, unreadable) makes the scan
+  // incomplete even when nothing failed to parse — the same rule the CLI applies.
+  const complete = result.complete && !(collection?.inputIncomplete ?? false);
+  const notes: string[] = [];
+  if (collection && collection.skippedTotal > 0) {
+    const tally = Object.entries(collection.skipCounts)
+      .filter(([, n]) => n > 0)
+      .map(([reason, n]) => `${reason}: ${n}`)
+      .join(", ");
+    notes.push(`${collection.skippedTotal} file(s) skipped (${tally}).`);
+  }
   return {
     source: "scan",
-    complete: result.complete,
+    complete,
     findings: result.findings,
     parseFailures: result.parseFailures,
-    skipped: [],
-    notes: [],
+    skipped: collection ? collection.skipped : [],
+    notes,
   };
 }
 
