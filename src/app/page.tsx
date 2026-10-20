@@ -1,69 +1,169 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useCallback, useRef, useState } from "react";
+import type { ScanResult, ScannedFile } from "../lib/scanner/types";
+
+// Hard time limit for a scan. If the parser or a huge input hangs, the worker is
+// terminated and the result is reported as incomplete rather than freezing the tab.
+const SCAN_TIMEOUT_MS = 30_000;
+
+const SAMPLE_SQL = `create table public.todos (
+  id bigint generated always as identity primary key,
+  title text,
+  user_id uuid references auth.users (id)
+);
+
+alter table public.todos enable row level security;
+
+create policy "todos_select_all"
+  on public.todos for select
+  to public
+  using (true);`;
+
+type ScanState =
+  | { phase: "idle" }
+  | { phase: "scanning" }
+  | { phase: "done"; scanned: number; result: ScanResult }
+  | { phase: "error"; message: string };
+
+function toFiles(sql: string): ScannedFile[] {
+  return [{ path: "input.sql", content: sql }];
+}
+
+export default function ScanPage() {
+  const [sql, setSql] = useState("");
+  const [state, setState] = useState<ScanState>({ phase: "idle" });
+  const workerRef = useRef<Worker | null>(null);
+
+  const scan = useCallback(() => {
+    workerRef.current?.terminate();
+    const worker = new Worker(new URL("../web/scan.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    workerRef.current = worker;
+    setState({ phase: "scanning" });
+
+    const timer = setTimeout(() => {
+      worker.terminate();
+      setState({ phase: "error", message: "Scan timed out after 30s; the input may be too large." });
+    }, SCAN_TIMEOUT_MS);
+
+    worker.onmessage = (event: MessageEvent<
+      | { id: number; ok: true; result: ScanResult }
+      | { id: number; ok: false; error: string }
+    >) => {
+      clearTimeout(timer);
+      const msg = event.data;
+      if (msg.ok) {
+        setState({ phase: "done", scanned: 1, result: msg.result });
+      } else {
+        setState({ phase: "error", message: msg.error });
+      }
+      worker.terminate();
+    };
+
+    worker.onerror = (event) => {
+      clearTimeout(timer);
+      setState({ phase: "error", message: event.message || "The scan worker failed to load." });
+      worker.terminate();
+    };
+
+    worker.postMessage({ id: 1, files: toFiles(sql) });
+  }, [sql]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-12">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-2xl font-semibold">supa-scan</h1>
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          Paste Supabase SQL. Scanning runs entirely in your browser — nothing is
+          uploaded. Verify in DevTools → Network: no requests after this page loads.
+        </p>
+      </header>
+
+      <section className="flex flex-col gap-3">
+        <label htmlFor="sql" className="text-sm font-medium">
+          Migration / SQL
+        </label>
+        <textarea
+          id="sql"
+          value={sql}
+          onChange={(event) => setSql(event.target.value)}
+          spellCheck={false}
+          rows={12}
+          className="w-full resize-y rounded-md border border-neutral-300 bg-white p-3 font-mono text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+          placeholder="create table public.todos (…);"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={scan}
+            disabled={state.phase === "scanning" || sql.trim() === ""}
+            className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            {state.phase === "scanning" ? "Scanning…" : "Scan"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSql(SAMPLE_SQL)}
+            className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
           >
-            Documentation
-          </a>
+            Load example
+          </button>
         </div>
-      </main>
-    </div>
+      </section>
+
+      <Results state={state} />
+    </main>
   );
+}
+
+function Results({ state }: { state: ScanState }) {
+  if (state.phase === "idle") return null;
+
+  if (state.phase === "error") {
+    return (
+      <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        {state.message}
+      </p>
+    );
+  }
+
+  if (state.phase === "done") {
+    const { result } = state;
+    return (
+      <section className="flex flex-col gap-3">
+        {!result.complete && (
+          <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            Scan incomplete — some files could not be parsed. See the list below.
+          </p>
+        )}
+        <p className="text-sm font-medium">
+          {result.findings.length === 0
+            ? "No findings. Scanned 1 file."
+            : `${result.findings.length} finding(s) in ${state.scanned} scanned file(s).`}
+        </p>
+        <ul className="flex flex-col gap-2">
+          {result.findings.map((finding, index) => (
+            <li
+              key={index}
+              className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800"
+            >
+              <p className="font-mono text-xs uppercase tracking-wide text-neutral-500">
+                {finding.severity} · {finding.ruleId} · {finding.file}:{finding.line}
+              </p>
+              <p className="mt-1">{finding.evidence}</p>
+            </li>
+          ))}
+        </ul>
+        {result.parseFailures.map((failure, index) => (
+          <p key={index} className="text-xs text-neutral-500">
+            could not parse {failure.file}:{failure.line} ({failure.category})
+          </p>
+        ))}
+      </section>
+    );
+  }
+
+  return null;
 }
