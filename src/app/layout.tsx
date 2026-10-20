@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-// CSP for a client-only static export.
+// CSP for a client-only static export. Applied only in production.
 //
 // 'unsafe-inline' on script-src/style-src is required: Next's App Router export
 // boots the page with inline `self.__next_f.push(...)` scripts and inline styles,
@@ -13,6 +13,11 @@ import "./globals.css";
 // only external URLs are inert error-message strings, never fetch targets.
 // wasm-unsafe-eval (not unsafe-eval) covers WebAssembly compile; the parser glue
 // uses no eval/new-Function.
+//
+// Dev is left uncsp'd: React's development build calls eval() for debug call
+// stacks — which the production build never does — so a strict CSP under `next
+// dev` only prints a misleading console error. The policy that ships is verified
+// against the production export, not dev.
 const CSP = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'",
@@ -39,7 +44,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={CSP} />
+        {process.env.NODE_ENV === "production" ? (
+          <meta httpEquiv="Content-Security-Policy" content={CSP} />
+        ) : null}
       </head>
       <body className="flex min-h-full flex-col bg-white text-neutral-900 dark:bg-black dark:text-neutral-100">
         {children}
