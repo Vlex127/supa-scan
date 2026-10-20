@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { ScanResult, ScannedFile, Severity } from "../lib/scanner/types";
 import { RULE_METADATA, implementedRuleIds } from "../lib/scanner/rule-metadata";
+import { DEFAULT_CAPS } from "../lib/scanner/caps";
+import {
+  collectBrowserFiles,
+  filesFromDataTransfer,
+  toBrowserFiles,
+  type BrowserFile,
+  type WebCollection,
+} from "../web/collect";
 import {
   EMPTY_FILTER,
   ReportError,
@@ -62,6 +70,7 @@ export default function ScanPage() {
   const [mode, setMode] = useState<Mode>("scan");
   const [sql, setSql] = useState("");
   const [scanning, setScanning] = useState(false);
+  const [status, setStatus] = useState("");
   const [view, setView] = useState<ReportView | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Scan-only caption ("across N scanned files"); null for a loaded report.
@@ -78,22 +87,26 @@ export default function ScanPage() {
     setScannedFiles(null);
     setFilter(EMPTY_FILTER);
     setScanning(false);
+    setStatus("");
   }, [mode]);
 
-  const scan = useCallback(() => {
+  // Run a set of already-collected files through the engine in a Worker. A dropped
+  // folder passes its collection so skipped-file tallies fold into the result; pasted
+  // SQL has none. Everything stays in memory — files never leave the browser.
+  const submitFiles = useCallback((files: ScannedFile[], collection?: WebCollection) => {
     workerRef.current?.terminate();
     const worker = new Worker(new URL("../web/scan.worker.ts", import.meta.url), {
       type: "module",
     });
     workerRef.current = worker;
     setScanning(true);
+    setStatus("Scanning…");
     setError(null);
-
-    const files: ScannedFile[] = [{ path: "input.sql", content: sql }];
 
     const timer = setTimeout(() => {
       worker.terminate();
       setScanning(false);
+      setStatus("");
       setError("Scan timed out after 30s; the input may be too large.");
     }, SCAN_TIMEOUT_MS);
 
@@ -103,9 +116,10 @@ export default function ScanPage() {
     >) => {
       clearTimeout(timer);
       setScanning(false);
+      setStatus("");
       const msg = event.data;
       if (msg.ok) {
-        setView(viewFromScanResult(msg.result));
+        setView(viewFromScanResult(msg.result, collection));
         setScannedFiles(files.length);
         setFilter(EMPTY_FILTER);
       } else {
@@ -117,12 +131,51 @@ export default function ScanPage() {
     worker.onerror = (event) => {
       clearTimeout(timer);
       setScanning(false);
+      setStatus("");
       setError(event.message || "The scan worker failed to load.");
       worker.terminate();
     };
 
     worker.postMessage({ id: 1, files });
-  }, [sql]);
+  }, []);
+
+  const scanPastedSql = useCallback(() => {
+    submitFiles([{ path: "input.sql", content: sql }]);
+  }, [sql, submitFiles]);
+
+  // Collect scannable files client-side (scope + caps, reading nothing it would
+  // drop), then scan the survivors. Incomplete input (a dropped scannable file) is
+  // carried through the collection so the banner can list the reasons.
+  const scanFiles = useCallback(
+    async (inputs: BrowserFile[]) => {
+      if (inputs.length === 0) {
+        setError("No files were provided.");
+        return;
+      }
+      setScanning(true);
+      setStatus("Reading files…");
+      let collection: WebCollection;
+      try {
+        collection = await collectBrowserFiles(inputs);
+      } catch {
+        setScanning(false);
+        setStatus("");
+        setError("Could not read the selected files.");
+        return;
+      }
+      setScanning(false);
+      setStatus("");
+      if (collection.files.length === 0) {
+        // Nothing scannable — surface the (possibly incomplete) result anyway.
+        setView(viewFromScanResult({ complete: true, findings: [], parseFailures: [] }, collection));
+        setScannedFiles(0);
+        setFilter(EMPTY_FILTER);
+        return;
+      }
+      submitFiles(collection.files, collection);
+    },
+    [submitFiles],
+  );
 
   const openReport = useCallback(async (file: File) => {
     setError(null);
@@ -150,9 +203,19 @@ export default function ScanPage() {
             <ScanCard
               sql={sql}
               setSql={setSql}
-              scan={scan}
-              disabled={scanning || sql.trim() === ""}
-              scanning={scanning}
+              onScanSql={scanPastedSql}
+              onPickFiles={(list) => {
+                if (list) void scanFiles(toBrowserFiles(Array.from(list)));
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                void filesFromDataTransfer(event.dataTransfer)
+                  .then(scanFiles)
+                  .catch(() => setError("Could not read the dropped files."));
+              }}
+              busy={scanning}
+              status={status}
+              sqlDisabled={scanning || sql.trim() === ""}
             />
           ) : (
             <ReportCard onOpen={openReport} />
@@ -254,62 +317,127 @@ function PrivacyNote({ mode }: { mode: Mode }) {
   );
 }
 
+const CAPS_NOTE = `Up to ${DEFAULT_CAPS.maxFiles.toLocaleString("en-US")} files · ${
+  DEFAULT_CAPS.maxFileSizeBytes / 1024 / 1024
+} MiB each. node_modules, .git, .next, vendored and binary files are skipped.`;
+
 function ScanCard({
   sql,
   setSql,
-  scan,
-  disabled,
-  scanning,
+  onScanSql,
+  onPickFiles,
+  onDrop,
+  busy,
+  status,
+  sqlDisabled,
 }: {
   sql: string;
   setSql: (value: string) => void;
-  scan: () => void;
-  disabled: boolean;
-  scanning: boolean;
+  onScanSql: () => void;
+  onPickFiles: (files: FileList | null) => void;
+  onDrop: (event: DragEvent) => void;
+  busy: boolean;
+  status: string;
+  sqlDisabled: boolean;
 }) {
+  const folderRef = useRef<HTMLInputElement>(null);
+  const filesRef = useRef<HTMLInputElement>(null);
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-      <label htmlFor="sql" className="text-sm font-medium">
-        Migration / SQL
-      </label>
-      <textarea
-        id="sql"
-        value={sql}
-        onChange={(event) => setSql(event.target.value)}
-        spellCheck={false}
-        rows={14}
-        className="w-full resize-y rounded-md border border-neutral-300 bg-white p-3 font-mono text-xs leading-5 text-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-        placeholder="create table public.todos (…);"
-      />
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={scan}
-          disabled={disabled}
-          className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-neutral-950"
-        >
-          {scanning ? "Scanning…" : "Scan"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setSql(SAMPLE_SQL)}
-          className="inline-flex h-10 items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
-        >
-          Load a deliberately unsafe example
-        </button>
-        {sql !== "" && (
+    <section className="flex flex-col gap-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+      <div className="flex flex-col gap-3">
+        <label htmlFor="sql" className="text-sm font-medium">
+          Paste migrations / SQL
+        </label>
+        <textarea
+          id="sql"
+          value={sql}
+          onChange={(event) => setSql(event.target.value)}
+          spellCheck={false}
+          rows={12}
+          className="w-full resize-y rounded-md border border-neutral-300 bg-white p-3 font-mono text-xs leading-5 text-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+          placeholder="create table public.todos (…);"
+        />
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setSql("")}
-            className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-neutral-500 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-neutral-200"
+            onClick={onScanSql}
+            disabled={sqlDisabled}
+            className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-neutral-950"
           >
-            Clear
+            {busy && status === "Scanning…" ? "Scanning…" : "Scan SQL"}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setSql(SAMPLE_SQL)}
+            className="inline-flex h-10 items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
+          >
+            Load a deliberately unsafe example
+          </button>
+          {sql !== "" && (
+            <button
+              type="button"
+              onClick={() => setSql("")}
+              className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-neutral-500 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-neutral-200"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t border-neutral-200 pt-4 dark:border-neutral-800">
+        <div
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={onDrop}
+          className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-neutral-300 px-4 py-6 text-center dark:border-neutral-700"
+        >
+          <p className="text-sm font-medium">Drag a folder or files here</p>
+          <p className="text-xs leading-5 text-neutral-500">{CAPS_NOTE}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => folderRef.current?.click()}
+              className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-950"
+            >
+              Choose a folder
+            </button>
+            <button
+              type="button"
+              onClick={() => filesRef.current?.click()}
+              className="inline-flex h-10 items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
+            >
+              Choose files
+            </button>
+          </div>
+          {busy && <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{status}</p>}
+          {/* Hidden, script-triggered pickers. webkitdirectory is set imperatively to
+              sidestep a non-standard JSX attribute; the visible buttons above drive them. */}
+          <input
+            ref={(el) => {
+              folderRef.current = el;
+              if (el) {
+                el.setAttribute("webkitdirectory", "");
+                el.setAttribute("directory", "");
+              }
+            }}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => onPickFiles(event.target.files)}
+          />
+          <input
+            ref={filesRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => onPickFiles(event.target.files)}
+          />
+        </div>
       </div>
     </section>
   );
 }
+
 
 function ReportCard({ onOpen }: { onOpen: (file: File) => Promise<void> }) {
   const inputRef = useRef<HTMLInputElement>(null);
