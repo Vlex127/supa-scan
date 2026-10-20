@@ -208,6 +208,31 @@ describe("viewFromScanResult", () => {
     expect(view.skipped).toEqual([]);
     expect(view.notes).toEqual([]);
   });
+
+  it("folds a dropped-but-scannable file into an incomplete result with a tally note", () => {
+    const view = viewFromScanResult(
+      { complete: true, findings: [], parseFailures: [] },
+      {
+        files: [],
+        skipped: [{ path: "big.sql", reason: "size" }],
+        skippedTotal: 1,
+        skipCounts: { size: 1, count: 0, binary: 0, symlink: 0, unreadable: 0 },
+        inputIncomplete: true,
+      },
+    );
+    expect(view.complete).toBe(false); // dropped input ⇒ never certified clean
+    expect(view.skipped).toEqual([{ path: "big.sql", reason: "size" }]);
+    expect(view.notes).toEqual(["1 file(s) skipped (size: 1)."]);
+  });
+
+  it("a complete scan with no skips stays complete and silent", () => {
+    const view = viewFromScanResult(
+      { complete: true, findings: [], parseFailures: [] },
+      { files: [], skipped: [], skippedTotal: 0, skipCounts: { size: 0, count: 0, binary: 0, symlink: 0, unreadable: 0 }, inputIncomplete: false },
+    );
+    expect(view.complete).toBe(true);
+    expect(view.notes).toEqual([]);
+  });
 });
 
 describe("view-model helpers", () => {
