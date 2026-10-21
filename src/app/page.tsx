@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import Link from "next/link";
 import type { ScanResult, ScannedFile, Severity } from "../lib/scanner/types";
-import { RULE_METADATA, implementedRuleIds } from "../lib/scanner/rule-metadata";
+import { SEVERITY_STYLE } from "./severity-style";
+import { RULE_METADATA, documentedRuleIds, implementedRuleIds } from "../lib/scanner/rule-metadata";
 import { DEFAULT_CAPS } from "../lib/scanner/caps";
 import {
   collectBrowserFiles,
@@ -51,15 +53,6 @@ create or replace function public.summarize()
 as $$
   select count(*) from public.todos;
 $$;`;
-
-// Dot colour plus a text label (shape never relies on colour alone — WCAG).
-const SEVERITY_STYLE: Record<Severity, { dot: string; chip: string; label: string }> = {
-  critical: { dot: "bg-red-600", chip: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200", label: "Critical" },
-  high: { dot: "bg-orange-600", chip: "border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200", label: "High" },
-  medium: { dot: "bg-amber-500", chip: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200", label: "Medium" },
-  low: { dot: "bg-sky-600", chip: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-neutral-300", label: "Low" },
-  info: { dot: "bg-neutral-500", chip: "border-neutral-300 bg-neutral-50 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300", label: "Info" },
-};
 
 type Mode = "scan" | "report";
 
@@ -725,24 +718,47 @@ function FindingRow({ finding }: { finding: ViewFinding }) {
 
 function WhatItChecks() {
   const rules = useMemo(() => implementedRuleIds().map((id) => RULE_METADATA[id]), []);
+  const documented = useMemo(() => new Set<string>(documentedRuleIds()), []);
   return (
     <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-      <h2 className="text-sm font-semibold">What it checks</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold">What it checks</h2>
+        <Link
+          href="/rules"
+          className="text-xs font-medium text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+        >
+          Full reference →
+        </Link>
+      </div>
       <ul className="mt-3 flex flex-col gap-3">
-        {rules.map((rule) => (
-          <li key={rule.id}>
-            <div className="flex items-center gap-2">
-              <span
-                className={`h-2 w-2 rounded-full ${SEVERITY_STYLE[rule.defaultSeverity].dot}`}
-                aria-hidden
-              />
-              <span className="text-sm font-medium">{rule.name}</span>
-            </div>
-            <p className="mt-0.5 pl-4 text-xs leading-5 text-neutral-600 dark:text-neutral-400">
-              {rule.shortDescription}
-            </p>
-          </li>
-        ))}
+        {rules.map((rule) => {
+          const named = (
+            <span className="text-sm font-medium">{rule.name}</span>
+          );
+          return (
+            <li key={rule.id}>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full ${SEVERITY_STYLE[rule.defaultSeverity].dot}`}
+                  aria-hidden
+                />
+                {documented.has(rule.id) ? (
+                  <Link
+                    href={`/rules/${rule.id}`}
+                    className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    {named}
+                  </Link>
+                ) : (
+                  named
+                )}
+              </div>
+              <p className="mt-0.5 pl-4 text-xs leading-5 text-neutral-600 dark:text-neutral-400">
+                {rule.shortDescription}
+              </p>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -780,6 +796,12 @@ function SiteFooter() {
         >
           Insecure demo target
         </a>
+        <Link
+          className="text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          href="/rules"
+        >
+          Rules reference
+        </Link>
         <span className="ml-auto">MIT licensed · static analysis only</span>
       </div>
     </footer>
