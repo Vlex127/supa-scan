@@ -26,6 +26,9 @@ import {
   type ReportView,
   type ViewFinding,
 } from "../web/report-view";
+import { formatJson, toSarif, type ScanReport } from "../cli/output";
+import { buildScanReport, downloadText, reportFilename } from "../web/exports";
+import { toMarkdown } from "../web/markdown";
 
 // Hard time limit for a scan. If the parser or a large input hangs, the worker is
 // terminated and the result is reported as incomplete rather than freezing the tab.
@@ -69,6 +72,10 @@ export default function ScanPage() {
   // Scan-only caption ("across N scanned files"); null for a loaded report.
   const [scannedFiles, setScannedFiles] = useState<number | null>(null);
   const [filter, setFilter] = useState<ReportFilter>(EMPTY_FILTER);
+  // The authoritative CLI-shaped report for a LIVE scan (source of JSON/SARIF
+  // exports, byte-identical to the CLI). null for a loaded report — you already
+  // hold that file, and re-serializing a loaded SARIF would be lossy.
+  const [report, setReport] = useState<ScanReport | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
   const switchMode = useCallback((next: Mode) => {
@@ -79,6 +86,7 @@ export default function ScanPage() {
     setError(null);
     setScannedFiles(null);
     setFilter(EMPTY_FILTER);
+    setReport(null);
     setScanning(false);
     setStatus("");
   }, [mode]);
@@ -113,9 +121,11 @@ export default function ScanPage() {
       const msg = event.data;
       if (msg.ok) {
         setView(viewFromScanResult(msg.result, collection));
+        setReport(buildScanReport(msg.result, collection));
         setScannedFiles(files.length);
         setFilter(EMPTY_FILTER);
       } else {
+        setReport(null);
         setError(msg.error);
       }
       worker.terminate();
@@ -160,7 +170,9 @@ export default function ScanPage() {
       setStatus("");
       if (collection.files.length === 0) {
         // Nothing scannable — surface the (possibly incomplete) result anyway.
-        setView(viewFromScanResult({ complete: true, findings: [], parseFailures: [] }, collection));
+        const emptyResult = { complete: true, findings: [], parseFailures: [] };
+        setView(viewFromScanResult(emptyResult, collection));
+        setReport(buildScanReport(emptyResult, collection));
         setScannedFiles(0);
         setFilter(EMPTY_FILTER);
         return;
@@ -177,10 +189,14 @@ export default function ScanPage() {
       // connect-src 'self'). text() decodes without any upload or network fetch.
       const text = await file.text();
       setView(parseReport(text));
+      // A loaded report is already a file; no browser ScanReport to re-export as
+      // JSON/SARIF (a round-trip through the normalized view would be lossy).
+      setReport(null);
       setScannedFiles(null);
       setFilter(EMPTY_FILTER);
     } catch (err) {
       setView(null);
+      setReport(null);
       setError(err instanceof ReportError ? err.message : "Could not read that file.");
     }
   }, []);
@@ -214,6 +230,7 @@ export default function ScanPage() {
             <ReportCard onOpen={openReport} />
           )}
           <ReportPanel view={view} error={error} scannedFiles={scannedFiles} filter={filter} setFilter={setFilter} />
+          {view && <ExportBar view={view} report={report} />}
         </div>
         <aside className="flex flex-col gap-8">
           <PrivacyNote mode={mode} />
@@ -592,6 +609,39 @@ function ReportPanel({
 
 function isFilterEmpty(filter: ReportFilter): boolean {
   return filter.severities.length === 0 && filter.ruleIds.length === 0 && filter.query === "";
+}
+
+function ExportBar({ view, report }: { view: ReportView; report: ScanReport | null }) {
+  const save = (text: string, ext: "json" | "sarif" | "md", mime: string) =>
+    downloadText(reportFilename(ext), text, mime);
+  return (
+    <section className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+      <span className="text-sm font-medium">Download report</span>
+      {report ? (
+        <>
+          <ExportButton onClick={() => save(formatJson(report), "json", "application/json")}>JSON</ExportButton>
+          <ExportButton onClick={() => save(toSarif(report), "sarif", "application/json")}>SARIF</ExportButton>
+        </>
+      ) : (
+        <span className="text-xs text-neutral-500" title="This report was loaded from a file you already have; JSON/SARIF download applies to a browser scan.">
+          JSON/SARIF are for browser scans
+        </span>
+      )}
+      <ExportButton onClick={() => save(toMarkdown(view), "md", "text/markdown")}>Markdown</ExportButton>
+    </section>
+  );
+}
+
+function ExportButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex h-9 items-center rounded-md border border-neutral-300 px-3 text-sm font-medium outline-none transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
+    >
+      {children}
+    </button>
+  );
 }
 
 function FilterBar({
