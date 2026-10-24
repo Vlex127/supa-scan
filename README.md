@@ -24,7 +24,10 @@ It is demonstrated against a real project too: the intentionally-insecure
 [`Vlex127/supa-scan-demo`](https://github.com/Vlex127/supa-scan-demo) is scanned
 by this Action on every push, and its **Security → Code scanning** tab shows the
 alerts (a `critical` service-role key in a client bundle, through to the
-SQL-policy findings). A client-side web UI remains a later milestone.
+SQL-policy findings). A **client-side-only web UI** — the same engine in the browser,
+with nothing uploaded — is live at
+[`vlex127.github.io/supa-scan`](https://vlex127.github.io/supa-scan/); see
+[Web UI](#web-ui).
 
 ## What it checks (v1)
 
@@ -113,6 +116,44 @@ SHA above is the current `action.yml`; Dependabot opens bump PRs for it.
 See it working end to end on the intentionally-insecure
 [`Vlex127/supa-scan-demo`](https://github.com/Vlex127/supa-scan-demo): that repo's
 Security → Code scanning tab is populated by this exact Action.
+
+## Web UI
+
+A **client-side-only** web interface runs the same engine **entirely in your
+browser**: <https://vlex127.github.io/supa-scan/>.
+
+It reads your SQL/source files locally (paste, pick, or drag a folder), then parses
+and scans them with the **same WebAssembly PostgreSQL parser and the same rule code**
+the CLI uses — no server, no API route, no upload, no stored scans — and renders
+findings you can filter and export as **JSON, SARIF, or Markdown**. The `/rules`
+pages are the per-rule reference, generated from the same descriptors that back the
+SARIF output, so the prose and the engine cannot drift.
+
+**"Your code never leaves your browser" — check it, don't trust it.** The app makes no
+network calls at scan time beyond loading its own assets from the same origin:
+
+- DevTools → **Network**, cleared, then scan: after the page load the only entry is
+  this site's own `libpg-query.wasm`. No request goes to any other host; there are no
+  analytics, telemetry, or external fonts.
+- A strict **Content-Security-Policy** sets `connect-src 'self'`, so any cross-origin
+  `fetch`/`XHR` is a browser-enforced failure. The claim is guaranteed by the platform,
+  not just asserted in prose.
+- It runs **offline after first load**: load the page, disconnect, and a scan still
+  completes.
+- Scanned text is rendered as **plain text**, never injected as HTML, and the
+  `service_role`/secret rules **mask** evidence (a length and the matched claim, never
+  the bytes), so an on-screen finding does not echo a credential.
+
+**Limits.** It is a static analyzer over the files you hand it — it never connects to a
+Supabase project, so dashboard and out-of-band changes are invisible (full scope notes
+in [Scope, secrets, and what "committed" means](#scope-secrets-and-what-committed-means)
+and [Limitations](#limitations)). The browser scan shares the CLI's caps (per-file size
+and total file count); a dropped scannable file marks the report **incomplete** rather
+than passing a clean result silently. Everything lives in the tab — refresh and it is
+gone.
+
+The static export is built and published by a SHA-pinned GitHub Actions workflow
+([`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)).
 
 ## Scope, secrets, and what "committed" means
 
