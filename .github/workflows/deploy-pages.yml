@@ -1,0 +1,76 @@
+name: Deploy web UI to GitHub Pages
+
+# Deploys the client-side-only static export (the `out/` from `output: "export"`) to
+# GitHub Pages. Runs on a push to main (so a merge to main ships the site) and can be
+# triggered by hand. There is NO server, NO API route and NO secret: the scan runs
+# entirely in the visitor's browser, so nothing is sent anywhere but the page's own
+# origin. No `pull_request_target`, no workflow-triggered writes beyond publishing the
+# static artifact.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege at the top level. Only the `deploy` job — which actually publishes to
+# Pages — raises `pages: write` / `id-token: write`; the `build` job just reads the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # A GitHub Pages *project* site is served under the repo name, so both Next's
+      # asset links and the app's same-origin WASM URL (src/web/parser.ts reads this
+      # same variable) are built under /supa-scan. If the repo is ever renamed or
+      # moved to a root/user page, this is the only value to change.
+      NEXT_PUBLIC_BASE_PATH: /supa-scan
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack (installs pnpm from packageManager)
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+          pnpm --version
+
+      - name: Install dependencies (frozen, no build scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build static export (out/)
+        run: pnpm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: out
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # The only job that gets Pages-publish rights, and only for this deployment.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
