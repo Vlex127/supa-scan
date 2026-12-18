@@ -91,7 +91,7 @@ describe("toSarif", () => {
     // still is not). implementedRuleIds() is the single source of truth for this.
     expect(ids).toContain("KEY_SERVICE_ROLE_CLIENT");
     expect(ids).toContain("SECRET_COMMITTED");
-    expect(driver.rules).toHaveLength(7);
+    expect(driver.rules).toHaveLength(9);
     // results = the two findings only; the parse failure is NOT a result.
     const results = sarif.runs[0].results;
     expect(results).toHaveLength(2);
@@ -109,6 +109,21 @@ describe("toSarif", () => {
     expect(results[0].locations[0].physicalLocation.region.startLine).toBe(3);
     expect(results[0].properties["security-severity"]).toBe("8.0");
     expect(JSON.stringify(results[0].message.text)).not.toContain(ESC);
+  });
+
+  it("emits a stable partialFingerprint per result that ignores the line number", () => {
+    const results = JSON.parse(toSarif(report())).runs[0].results;
+    for (const r of results) {
+      expect(typeof r.partialFingerprints["supa-scan/v1"]).toBe("string");
+      expect(r.partialFingerprints["supa-scan/v1"]).toMatch(/^[0-9a-f]{8}$/);
+    }
+    // Same finding at a different line must hash identically (dedup survives edits).
+    const moved = report();
+    moved.result.findings = moved.result.findings.map((f, i) =>
+      i === 0 ? { ...f, line: f.line + 40 } : f,
+    );
+    const movedResults = JSON.parse(toSarif(moved)).runs[0].results;
+    expect(movedResults[0].partialFingerprints).toEqual(results[0].partialFingerprints);
   });
 
   it("reports an incomplete scan via invocations, not as a finding", () => {

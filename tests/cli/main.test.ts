@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,8 +83,10 @@ describe("run (CLI end-to-end)", () => {
 
   it("exits 2 and flags incompleteness when a SQL file cannot be parsed", async () => {
     const dir = freshTmp();
-    writeFileSync(join(dir, "0001_ok.sql"), "create table public.t (id int);");
-    writeFileSync(join(dir, "0002_bad.sql"), "this is not valid sql ;");
+    const migrations = join(dir, "supabase", "migrations");
+    mkdirSync(migrations, { recursive: true });
+    writeFileSync(join(migrations, "0001_ok.sql"), "create table public.t (id int);");
+    writeFileSync(join(migrations, "0002_bad.sql"), "this is not valid sql ;");
     const { code, out, err } = await capture([dir]);
     expect(code).toBe(2);
     const report = JSON.parse(out);

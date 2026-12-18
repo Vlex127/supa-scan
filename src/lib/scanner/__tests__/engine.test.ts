@@ -340,7 +340,9 @@ describe("SECDEF_NO_SEARCH_PATH", () => {
 
   it("does not flag a DEFINER function that pins search_path", async () => {
     const result = await runScan(one(fn("security definer set search_path = public, pg_temp")));
-    expect(result.findings).toHaveLength(0);
+    // SECDEF_NO_AUTH_CHECK may still fire (the body has no caller check) — this
+    // rule only asserts the search_path half is clean.
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_SEARCH_PATH");
   });
 
   it("does not flag a SECURITY INVOKER function", async () => {
@@ -351,6 +353,207 @@ describe("SECDEF_NO_SEARCH_PATH", () => {
   it("a later ALTER FUNCTION ... SET search_path clears the finding", async () => {
     const result = await runScan(
       one([fn("security definer"), "alter function public.f() set search_path = public;"].join("\n")),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_SEARCH_PATH");
+  });
+});
+
+describe("POLICY_USER_METADATA", () => {
+  const withPolicy = (predicate: string): string =>
+    [
+      "create table public.todos (id bigint primary key, user_id uuid);",
+      "alter table public.todos enable row level security;",
+      `create policy p on public.todos for select to authenticated using (${predicate});`,
+    ].join("\n");
+
+  it("flags a policy reading user_metadata from the JWT", async () => {
+    const result = await runScan(
+      one(withPolicy("((auth.jwt() -> 'user_metadata') ->> 'role') = 'admin'")),
+    );
+    const hit = result.findings.find((f) => f.ruleId === "POLICY_USER_METADATA");
+    expect(hit).toBeDefined();
+    expect(hit?.severity).toBe("high");
+    expect(hit?.object).toBe("public.todos");
+  });
+
+  it("flags a policy reading raw_user_meta_data off auth.users", async () => {
+    const result = await runScan(
+      one(
+        [
+          "create table public.todos (id bigint primary key);",
+          "alter table public.todos enable row level security;",
+          "create policy p on public.todos for select to authenticated",
+          "  using (exists (select 1 from auth.users u where u.id = auth.uid()",
+          "    and u.raw_user_meta_data ->> 'role' = 'admin'));",
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).toContain("POLICY_USER_METADATA");
+  });
+
+  it("does NOT flag app_metadata (server-writable only)", async () => {
+    const result = await runScan(
+      one(withPolicy("((auth.jwt() -> 'app_metadata') ->> 'role') = 'admin'")),
+    );
+    expect(result.findings).toHaveLength(0);
+  });
+
+  it("does NOT flag an ordinary owner predicate", async () => {
+    const result = await runScan(one(withPolicy("(select auth.uid()) = user_id")));
+    expect(result.findings).toHaveLength(0);
+  });
+
+  it("a later ALTER POLICY ... USING can introduce the user_metadata read", async () => {
+    const result = await runScan(
+      one(
+        [
+          "create table public.todos (id bigint primary key);",
+          "alter table public.todos enable row level security;",
+          'create policy "p" on public.todos for select to authenticated using (id > 0);',
+          `alter policy "p" on public.todos using (((auth.jwt() -> 'user_metadata') ->> 'role') = 'admin');`,
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).toContain("POLICY_USER_METADATA");
+  });
+});
+
+describe("SECDEF_NO_AUTH_CHECK", () => {
+  const fn = (options: string, body: string): string =>
+    [
+      "create function public.f() returns int",
+      "language plpgsql",
+      options,
+      `as $$ begin ${body} return 1; end; $$;`,
+    ].join("\n");
+
+  it("flags a DEFINER function with no caller check (PUBLIC execute is the default)", async () => {
+    const result = await runScan(one(fn("security definer set search_path = public", "")));
+    const hit = result.findings.find((f) => f.ruleId === "SECDEF_NO_AUTH_CHECK");
+    expect(hit).toBeDefined();
+    expect(hit?.severity).toBe("high");
+    expect(hit?.object).toBe("public.f");
+  });
+
+  it("does not flag a DEFINER function that checks auth.uid()", async () => {
+    const result = await runScan(
+      one(fn("security definer set search_path = public", "if auth.uid() is null then return 0; end if;")),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_AUTH_CHECK");
+  });
+
+  it("does not flag a SECURITY INVOKER function", async () => {
+    const result = await runScan(one(fn("security invoker set search_path = public", "")));
+    expect(result.findings).toHaveLength(0);
+  });
+
+  it("does not flag a trigger function (never RPC-callable)", async () => {
+    const result = await runScan(
+      one(
+        [
+          "create function public.trg() returns trigger",
+          "language plpgsql security definer set search_path = public",
+          "as $$ begin return new; end; $$;",
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings).toHaveLength(0);
+  });
+
+  it("REVOKE EXECUTE ... FROM PUBLIC closes the finding", async () => {
+    const result = await runScan(
+      one(
+        [
+          fn("security definer set search_path = public", ""),
+          "revoke execute on function public.f() from public;",
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_AUTH_CHECK");
+  });
+
+  it("revoking from anon alone does NOT close it — the PUBLIC grant still reaches anon", async () => {
+    const result = await runScan(
+      one(
+        [
+          fn("security definer set search_path = public", ""),
+          "revoke execute on function public.f() from anon;",
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).toContain("SECDEF_NO_AUTH_CHECK");
+  });
+
+  it("a REVOKE before the CREATE still applies (replay order independent)", async () => {
+    const result = await runScan(
+      one(
+        [
+          "revoke execute on function public.f() from public;",
+          fn("security definer set search_path = public", ""),
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_AUTH_CHECK");
+  });
+
+  it("CREATE OR REPLACE preserves the earlier revoke (Postgres keeps the ACL)", async () => {
+    const result = await runScan(
+      one(
+        [
+          fn("security definer set search_path = public", ""),
+          "revoke execute on function public.f() from public;",
+          fn("security definer set search_path = public", ""),
+        ].join("\n"),
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("SECDEF_NO_AUTH_CHECK");
+  });
+});
+
+describe("migration scoping", () => {
+  it("ignores SQL outside migration paths — seed.sql cannot pollute schema state", async () => {
+    const result = await runScan(
+      files(
+        ["supabase/migrations/0001.sql", "create table public.todos (id bigint primary key);"],
+        ["supabase/migrations/0002.sql", "alter table public.todos enable row level security;"],
+        ["supabase/seed.sql", "create table public.evil (id int); insert into public.todos values (1);"],
+      ),
+    );
+    expect(result.complete).toBe(true);
+    expect(result.findings).toHaveLength(0);
+  });
+
+  it("does not parse-fail on unparseable non-migration SQL", async () => {
+    const result = await runScan(
+      files(
+        ["supabase/migrations/0001.sql", "create table public.todos (id bigint primary key);"],
+        ["scripts/setup.sql", "!!! not valid sql @@@"],
+      ),
+    );
+    expect(result.complete).toBe(true);
+    expect(result.parseFailures).toHaveLength(0);
+  });
+
+  it("accepts a top-level migrations/ dir (scan root = supabase project)", async () => {
+    const result = await runScan(
+      files(["migrations/0001.sql", "create table public.todos (id bigint primary key);"]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).toContain("RLS_DISABLED");
+  });
+
+  it("accepts nested dirs under supabase/migrations", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/2024/0001_init.sql",
+        "create table public.todos (id bigint primary key);",
+      ]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).toContain("RLS_DISABLED");
+  });
+
+  it("does not treat a non-supabase nested migrations dir as schema", async () => {
+    const result = await runScan(
+      files(["packages/legacy/migrations/0001.sql", "create table public.todos (id bigint primary key);"]),
     );
     expect(result.findings).toHaveLength(0);
   });
@@ -429,8 +632,10 @@ describe("fixtures", () => {
       "RLS_DISABLED",
       "POLICY_PERMISSIVE",
       "POLICY_ANON_WRITE",
+      "POLICY_USER_METADATA",
       "VIEW_NO_SECURITY_INVOKER",
       "SECDEF_NO_SEARCH_PATH",
+      "SECDEF_NO_AUTH_CHECK",
     ] satisfies RuleId[]) {
       expect(set.has(expected)).toBe(true);
     }

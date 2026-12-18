@@ -116,6 +116,24 @@ export function formatJson(report: ScanReport): string {
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
+// A stable per-finding fingerprint for SARIF partialFingerprints, so GitHub
+// code scanning deduplicates an alert across line shifts instead of opening a
+// new one every time an edit moves the finding. The basis deliberately excludes
+// the line number: rule + file + object + evidence identifies the same
+// underlying issue wherever it lands (evidence carries the policy/function name
+// for schema rules, so two findings on one table still hash differently).
+// FNV-1a keeps this dependency-free and identical in the CLI and the browser
+// bundle (this module is shared by both via src/web/exports.ts).
+function fingerprintOf(f: Finding): string {
+  const basis = [f.ruleId, f.file, f.object ?? "", f.evidence].join("|");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < basis.length; i++) {
+    hash ^= basis.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
 function sarifRule(descriptor: RuleDescriptor): Record<string, unknown> {
   return {
     id: descriptor.id,
@@ -194,6 +212,7 @@ export function toSarif(report: ScanReport): string {
         },
       ],
       message: { text: sanitizeText(`${f.evidence} ${f.remediation}`) },
+      partialFingerprints: { "supa-scan/v1": fingerprintOf(f) },
       properties,
     };
   });

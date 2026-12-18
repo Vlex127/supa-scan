@@ -15,7 +15,7 @@ into a client bundle or a Supabase secret committed to the repo.
 ## Status
 
 Shipped and verified end to end: the scanner **engine** and **CLI** (an ordered
-schema-state builder from a real AST, seven rules — five SQL, two source/env),
+schema-state builder from a real AST, nine rules — seven SQL, two source/env),
 JSON and SARIF output, deterministic and hostile-input-safe file collection, CI
 exit codes, a **reusable composite GitHub Action** (`action.yml`), and the repo's
 own CI (lint · typecheck · test · a scan gate on the clean `fixtures/secure`).
@@ -36,15 +36,17 @@ with nothing uploaded — is live at
 | `RLS_DISABLED` | high | A `public` (or unqualified) table with no `ENABLE ROW LEVEL SECURITY`. |
 | `POLICY_PERMISSIVE` | high / medium | A **write** policy whose `USING`/`WITH CHECK` is the constant `true`. High when granted to `anon`/`PUBLIC`, medium when authenticated-only. A `true` predicate on a *read-only* policy is treated as legitimate public reference data and is **not** flagged. |
 | `POLICY_ANON_WRITE` | high | A write policy (`INSERT`/`UPDATE`/`DELETE`/`ALL`) reachable by `anon` or `PUBLIC`. |
+| `POLICY_USER_METADATA` | high | A policy whose `USING`/`WITH CHECK` reads `user_metadata`, `raw_user_meta_data`, or `raw_user_metadata` — claims the signed-in user can rewrite via `supabase.auth.updateUser()`. `app_metadata` (server-writable only) is not flagged. |
 | `VIEW_NO_SECURITY_INVOKER` | medium | A view created without `security_invoker` (runs as its owner, bypassing the base table's RLS). |
 | `SECDEF_NO_SEARCH_PATH` | high | A `SECURITY DEFINER` function without a fixed `search_path` (hijackable via a shadowing object). |
+| `SECDEF_NO_AUTH_CHECK` | high | A `SECURITY DEFINER` function in an exposed schema that is executable via `/rpc` (the Postgres default grants `EXECUTE` to `PUBLIC`, which `anon`/`authenticated` inherit) and never verifies the caller — no `auth.uid()`/`jwt()`/`role()`, `request.jwt`, `current_user`/`session_user`, or explicit guard. Trigger functions can't be called via RPC and are excluded; `REVOKE EXECUTE ... FROM PUBLIC` closes the finding. |
 | `KEY_SERVICE_ROLE_CLIENT` | **critical** / high | A `service_role` credential in client-reachable code: a `NEXT_PUBLIC_*` name mentioning `SERVICE_ROLE`/`SECRET` (high), a service-role reference inside a `"use client"` module (high), or a JWT literal whose **decoded payload** asserts `role: service_role` (critical). |
 | `SECRET_COMMITTED` | high | Supabase-specific committed secrets: an `sb_secret_*`/`sbp_*` key, a PEM private-key block, or a service-role JWT in a `.env` file **or `.env` template**; plus a key-like assignment in a **real** `.env` (templates skip that generic check so placeholders stay quiet). Evidence is **masked** — never the secret. |
 
 The `critical` tier is reserved for a confirmed `service_role` credential in client
 code (a full RLS bypass). Severity order is `critical > high > medium > low > info`.
 
-The five SQL rules run on the parsed, ordered schema state. The two source rules
+The seven SQL rules run on the parsed, ordered schema state. The two source rules
 run on raw **text** (`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs`/`.json` and `.env*`)
 and scope themselves; they decode JWT payloads with the standard `atob` +
 `TextDecoder` globals (present in Node 20+ and the browser) and **never** verify
@@ -207,10 +209,13 @@ or rely on GitHub's push protection alongside supa-scan.
 - **Static analysis only.** supa-scan reads source; it never connects to or
   inspects a database, executes code, or runs queries. It flags risky *patterns*,
   not confirmed runtime exploits.
-- **What counts as schema state.** Findings are derived from migration and
-  declarative-schema SQL (Supabase's `supabase/migrations/*.sql`, applied in
-  path/timestamp order). **Seed files (`supabase/seed.sql`) are excluded** — they
-  carry data, not schema.
+- **What counts as schema state.** Findings are derived only from schema-defining
+  SQL: files under `supabase/migrations/**` (any depth), or a top-level
+  `migrations/` directory when the scan root is the Supabase project itself.
+  Everything else — `supabase/seed.sql`, dumps, ad-hoc scripts — is collected but
+  **never parsed**, so seed data can't pollute the schema and a broken
+  `notes.sql` can't fail the scan. It is still collected as a scannable file,
+  so an oversized or unreadable one still marks the scan incomplete.
 - **Dashboard and out-of-band changes are invisible.** Any change made in the
   Supabase dashboard, applied directly to a live database, or kept outside the
   migration paths above is not seen by a static scan. A clean result means "the

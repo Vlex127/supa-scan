@@ -2,6 +2,35 @@
   "name": "supa-scan",
   "version": "0.1.0",
   "private": true,
+  "description": "Pre-deploy static security scanner for Supabase projects: RLS, policies, SECURITY DEFINER functions, and committed secrets — in CI, as a GitHub Action, or fully client-side in the browser.",
+  "keywords": [
+    "supabase",
+    "security",
+    "scanner",
+    "rls",
+    "row-level-security",
+    "postgres",
+    "sarif",
+    "github-action",
+    "static-analysis"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vlex127/supa-scan.git"
+  },
+  "homepage": "https://vlex127.github.io/supa-scan/",
+  "bugs": "https://github.com/Vlex127/supa-scan/issues",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "supa-scan": "dist/cli/bin.js"
+  },
+  "files": [
+    "dist",
+    "action.yml"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",

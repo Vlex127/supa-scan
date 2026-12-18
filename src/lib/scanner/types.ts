@@ -8,16 +8,18 @@
 // reachable code — a full RLS bypass, worse than the SQL misconfigurations.
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
-// The fixed rule allowlist. SQL rules (1-5) operate on the parsed, ordered
-// schema state; source rules (6-7) operate on raw file text and land in slice 3.
+// The fixed rule allowlist. SQL rules (1-7) operate on the parsed, ordered
+// schema state; source rules (8-9) operate on raw file text.
 // PARSE_FAILED is a diagnostic kind, not a rule: it marks a file the scanner
 // could not analyze, so a clean result never silently hides unread input.
 export const RULE_IDS = [
   "RLS_DISABLED",
   "POLICY_PERMISSIVE",
   "POLICY_ANON_WRITE",
+  "POLICY_USER_METADATA",
   "VIEW_NO_SECURITY_INVOKER",
   "SECDEF_NO_SEARCH_PATH",
+  "SECDEF_NO_AUTH_CHECK",
   "KEY_SERVICE_ROLE_CLIENT",
   "SECRET_COMMITTED",
   "PARSE_FAILED",
@@ -82,6 +84,11 @@ export interface PolicyState {
   roles: RoleRef[];
   usingTrue: boolean;
   withCheckTrue: boolean;
+  // True when the corresponding clause reads user-controlled metadata
+  // (auth.jwt() -> 'user_metadata', auth.users.raw_user_meta_data, ...), which
+  // the signed-in user can rewrite — trusting it for authorization is a bypass.
+  usingUserMetadata: boolean;
+  withCheckUserMetadata: boolean;
   file: string;
   line: number;
 }
@@ -104,6 +111,16 @@ export interface FunctionState {
   qualified: string;
   securityDefiner: boolean;
   setsSearchPath: boolean;
+  // RETURNS TRIGGER / EVENT_TRIGGER functions cannot be invoked through /rpc,
+  // so the anonymous-execution rule never applies to them.
+  returnsTrigger: boolean;
+  // The function body references a caller-identity check (auth.uid(),
+  // auth.jwt(), auth.role(), request.jwt setting, current_user, session_user,
+  // or an explicit RAISE EXCEPTION guard).
+  referencesAuthCheck: boolean;
+  // EXECUTE was revoked from PUBLIC — the only grant that actually closes the
+  // anon/authenticated path, since both roles inherit PUBLIC's EXECUTE.
+  executeRevokedFromPublic: boolean;
   file: string;
   line: number;
 }

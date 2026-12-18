@@ -93,6 +93,25 @@ create policy "own todos" on public.todos
   with check (auth.uid() = user_id);`,
     },
   },
+  POLICY_USER_METADATA: {
+    id: "POLICY_USER_METADATA",
+    name: "Policy trusts user-editable metadata",
+    shortDescription: "A policy authorizes on user_metadata the user can rewrite.",
+    fullDescription:
+      "user_metadata (and auth.users.raw_user_meta_data) can be changed by the signed-in user via supabase.auth.updateUser(). A policy that reads a role, tenant, or flag from it lets any user forge that claim. app_metadata is server-writable only and is not flagged.",
+    defaultSeverity: "high",
+    status: "implemented",
+    remediation:
+      "Move authorization data to app_metadata or a table the user cannot write, and read that in the policy instead of user_metadata.",
+    examples: {
+      insecure: `create policy "admins read" on public.reports
+  for select to authenticated
+  using (((auth.jwt() -> 'user_metadata') ->> 'role') = 'admin');`,
+      secure: `create policy "admins read" on public.reports
+  for select to authenticated
+  using (((auth.jwt() -> 'app_metadata') ->> 'role') = 'admin');`,
+    },
+  },
   VIEW_NO_SECURITY_INVOKER: {
     id: "VIEW_NO_SECURITY_INVOKER",
     name: "View without security_invoker",
@@ -131,6 +150,34 @@ $$;`,
   set search_path = public, pg_temp as $$
   select count(*) from public.todos;
 $$;`,
+    },
+  },
+  SECDEF_NO_AUTH_CHECK: {
+    id: "SECDEF_NO_AUTH_CHECK",
+    name: "SECURITY DEFINER without caller check",
+    shortDescription: "A DEFINER function is RPC-callable and never verifies the caller.",
+    fullDescription:
+      "Postgres grants EXECUTE on new functions to PUBLIC, and Supabase's anon and authenticated roles inherit it, so a SECURITY DEFINER function in an exposed schema is callable through /rest/v1/rpc unless EXECUTE is revoked from PUBLIC. A DEFINER function bypasses row-level security, so it must check the caller itself (auth.uid()/jwt()/role(), request.jwt, current_user/session_user, or an explicit guard). Trigger functions cannot be called via RPC and are not flagged.",
+    defaultSeverity: "high",
+    status: "implemented",
+    remediation:
+      "Verify the caller inside the function, or revoke execute on the function from public so only intended callers remain.",
+    examples: {
+      insecure: `create function public.admin_count() returns bigint
+  language sql security definer set search_path = public as $$
+  select count(*) from public.audit_log;
+$$;`,
+      secure: `create function public.admin_count() returns bigint
+  language plpgsql security definer set search_path = public as $$
+  begin
+    if (select auth.uid()) is null then
+      raise exception 'not authorized';
+    end if;
+    return (select count(*) from public.audit_log);
+  end;
+$$;
+
+revoke execute on function public.admin_count() from public;`,
     },
   },
   KEY_SERVICE_ROLE_CLIENT: {

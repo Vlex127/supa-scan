@@ -52,6 +52,19 @@ export function isSqlFile(path: string): boolean {
   return extname(path) === SQL_EXT;
 }
 
+// SQL that defines schema state: Supabase migrations (`supabase/migrations/**`),
+// or a top-level `migrations/` directory (when the scan root is the Supabase
+// project itself or a repo that keeps migrations at the root). Everything else
+// — seed.sql, ad-hoc scripts, dumps — carries data or one-off statements, not
+// schema, and must not feed the ordered state build (a seed INSERT or a stray
+// notes.sql would otherwise pollute tables/policies or fail the whole scan).
+const MIGRATION_SQL_RE =
+  /(^|\/)supabase\/migrations\/.+\.sql$|^migrations\/.+\.sql$/i;
+
+export function isMigrationSql(path: string): boolean {
+  return MIGRATION_SQL_RE.test(path);
+}
+
 export function isSourceFile(path: string): boolean {
   return SOURCE_EXTENSIONS.has(extname(path));
 }

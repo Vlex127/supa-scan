@@ -18,11 +18,19 @@ create policy "todos_anon_write" on public.todos
   to anon
   with check (true);
 
+-- POLICY_USER_METADATA: authorizes on a claim the user can rewrite via
+-- supabase.auth.updateUser() — a self-service privilege escalation.
+create policy "todos_admin_read" on public.todos
+  for select
+  to authenticated
+  using (((auth.jwt() -> 'user_metadata') ->> 'role') = 'admin');
+
 -- VIEW_NO_SECURITY_INVOKER: defaults to the owner, bypassing the table's RLS.
 create view public.open_todos as
   select id, title from public.todos;
 
--- SECDEF_NO_SEARCH_PATH: runs as owner with an unfixed search_path.
+-- SECDEF_NO_SEARCH_PATH + SECDEF_NO_AUTH_CHECK: runs as owner with an unfixed
+-- search_path, is executable via /rpc by default, and never checks the caller.
 create function public.helper() returns int
 language plpgsql
 security definer
