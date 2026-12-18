@@ -7,8 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least-privilege for all jobs; the scan here is a build-and-gate step and needs
-# no token permissions beyond reading the repo. No `pull_request_target`, no secrets.
+# Least-privilege by default; only the jobs that need more raise it (the action
+# self-test uploads SARIF to code scanning). No `pull_request_target`, no secrets.
 permissions:
   contents: read
 
@@ -16,12 +16,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
 jobs:
   checks:
-    name: Lint · typecheck · test · scan secure fixture
+    name: Lint · typecheck · build · scan secure fixture
     runs-on: ubuntu-latest
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,11 +53,102 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
-      - name: Test
-        run: pnpm run test
-
       - name: Build CLI
         run: pnpm run build:cli
 
       - name: Scan the secure fixture (must be clean)
         run: node dist/cli/bin.js fixtures/secure --fail-on info
+
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "22"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Enable Corepack (installs pnpm from packageManager)
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+          pnpm --version
+
+      - name: Install dependencies (frozen, no build scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Node 22 also produces the coverage report; Node 20 verifies the engine
+      # and rules behave identically on the minimum supported runtime.
+      - name: Test
+        if: matrix.node == '20'
+        run: pnpm run test
+
+      - name: Test + coverage
+        if: matrix.node == '22'
+        run: pnpm run test:coverage
+
+      - name: Upload coverage report
+        if: matrix.node == '22'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
+
+  lint-actions:
+    name: Lint GitHub Actions (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Pinned release + verified checksum — same supply-chain posture as the
+      # Action SHAs above; no unpinned binary or wrapper package.
+      - name: Install actionlint v1.7.12 (checksum-verified)
+        run: |
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          /tmp/actionlint --version
+
+      - name: Lint workflows and action.yml
+        run: /tmp/actionlint -color
+
+  action-self-test:
+    name: Self-test the composite Action
+    runs-on: ubuntu-latest
+    # The action uploads SARIF to code scanning even on failure, so this job
+    # needs the same token scope a consumer would grant.
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Run the action exactly as a consumer would, against the intentionally
+      # insecure fixture. It MUST fail (findings at/above `high`) — a pass here
+      # would mean the gate silently stopped working.
+      - name: Run supa-scan action on fixtures/insecure (expect failure)
+        id: scan
+        continue-on-error: true
+        uses: ./
+        with:
+          path: fixtures/insecure
+          fail-on: high
+          sarif: supa-scan-selftest.sarif
+
+      - name: Assert the action failed as designed and wrote SARIF
+        run: |
+          test "${{ steps.scan.outcome }}" = "failure"
+          test -s supa-scan-selftest.sarif
+          node -e "const s=require('./supa-scan-selftest.sarif'); if(!s.runs?.[0]?.results?.length) process.exit(1); console.log('SARIF results:', s.runs[0].results.length)"

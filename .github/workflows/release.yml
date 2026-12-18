@@ -1,0 +1,141 @@
+name: Release
+
+# Cut a release by pushing a semver tag: `git tag v0.2.0 && git push origin v0.2.0`.
+# The tag MUST equal package.json's version — enforced below. Flow: full verify
+# gate → npm publish (with provenance) → GitHub Release → move the major tag
+# (v1 for v1.x.y) so casual Action consumers can pin `@v1` while security-
+# conscious ones keep full-SHA pins.
+#
+# npm auth: set the NPM_TOKEN secret (granular token, bypass-2fa NOT needed for
+# CI) OR configure npm Trusted Publishing for this repo on npmjs.com — with
+# trusted publishing, no secret is needed; `id-token: write` above provides the
+# OIDC token `--provenance` requires either way.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # GitHub Release + moving the major tag
+  id-token: write # npm provenance / trusted publishing
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  verify:
+    name: Verify before release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack (installs pnpm from packageManager)
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+          pnpm --version
+
+      - name: Install dependencies (frozen, no build scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Generate Next.js route types
+        run: pnpm exec next typegen
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Test + coverage
+        run: pnpm run test:coverage
+
+      - name: Build CLI
+        run: pnpm run build:cli
+
+      - name: Scan the secure fixture (must be clean)
+        run: node dist/cli/bin.js fixtures/secure --fail-on info
+
+  publish:
+    name: Publish npm package + GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack (installs pnpm from packageManager)
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+          pnpm --version
+
+      - name: Install dependencies (frozen, no build scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build CLI (the published bin entrypoint)
+        run: pnpm run build:cli
+
+      - name: Verify the tag matches package.json version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node -e "
+            const v = require('./package.json').version;
+            const t = process.env.TAG.replace(/^v/, '');
+            if (v !== t) {
+              console.error('Tag ' + process.env.TAG + ' does not match package.json version ' + v);
+              process.exit(1);
+            }
+            console.log('Releasing supa-scan@' + v);
+          "
+
+      # npm auth: NPM_TOKEN secret if set; otherwise rely on Trusted Publishing
+      # configured on npmjs.com (OIDC via id-token: write, no token at all).
+      - name: Configure npm auth
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            echo "//registry.npmjs.org/:_authToken=$NODE_AUTH_TOKEN" >> .npmrc
+          else
+            echo "No NPM_TOKEN — relying on npm Trusted Publishing (OIDC)."
+          fi
+
+      - name: Publish to npm with provenance
+        run: npm publish --provenance --access public
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" --verify-tag --generate-notes
+
+      - name: Move the major tag (v1 for v1.x.y)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          major="${TAG%%.*}"
+          if [ "$major" = "$TAG" ]; then
+            echo "Tag $TAG has no minor/patch — no major tag to move."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$major" HEAD
+          git push -f origin "refs/tags/$major"
+          echo "Moved $major -> $TAG"

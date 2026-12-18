@@ -1,7 +1,6 @@
 {
   "name": "supa-scan",
   "version": "0.1.0",
-  "private": true,
   "description": "Pre-deploy static security scanner for Supabase projects: RLS, policies, SECURITY DEFINER functions, and committed secrets — in CI, as a GitHub Action, or fully client-side in the browser.",
   "keywords": [
     "supabase",
@@ -39,19 +38,21 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "scan": "node dist/cli/bin.js"
   },
   "dependencies": {
-    "libpg-query": "18.1.5",
-    "next": "16.4.2",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "libpg-query": "18.1.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "next": "16.4.2",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
     "tailwindcss": "^4",
