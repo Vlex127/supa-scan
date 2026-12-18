@@ -3,8 +3,10 @@ import { buildSchema } from "./schema";
 import { rlsDisabled } from "./rules/rls-disabled";
 import { policyPermissive } from "./rules/policy-permissive";
 import { policyAnonWrite } from "./rules/policy-anon-write";
+import { policyUserMetadata } from "./rules/policy-user-metadata";
 import { viewNoInvoker } from "./rules/view-no-invoker";
 import { secdefNoSearchPath } from "./rules/secdef-no-search-path";
+import { secdefNoAuthCheck } from "./rules/secdef-no-auth-check";
 import { keyServiceRoleClient } from "./rules/key-service-role-client";
 import { secretCommitted } from "./rules/secret-committed";
 
@@ -15,8 +17,10 @@ const SCHEMA_RULES: SchemaRule[] = [
   rlsDisabled,
   policyPermissive,
   policyAnonWrite,
+  policyUserMetadata,
   viewNoInvoker,
   secdefNoSearchPath,
+  secdefNoAuthCheck,
 ];
 
 // Source/env rules. Each scopes itself (see scope.ts) so it only inspects the file

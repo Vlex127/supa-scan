@@ -11,6 +11,7 @@ import type {
   ViewState,
 } from "./types";
 import {
+  collectStringValues,
   fieldArray,
   fieldNumber,
   fieldString,
@@ -20,6 +21,7 @@ import {
   stringNodes,
   unwrapNode,
 } from "./util";
+import { isMigrationSql } from "./scope";
 
 export interface SchemaBuild {
   state: SchemaState;
@@ -27,17 +29,21 @@ export interface SchemaBuild {
 }
 
 // Build the FINAL schema state by applying migrations in a deterministic order.
-// Supabase migration filenames are timestamp-prefixed, so sorting by path gives
-// application order without trusting the caller's array order. Tables, views and
-// functions are keyed maps so a later CREATE OR REPLACE or ALTER overwrites the
-// earlier definition; DROP removes them. A file that fails to parse is recorded
-// as a parse failure and contributes nothing — the scan is then incomplete.
+// Only schema-defining SQL feeds the state: files under `supabase/migrations/`
+// (or a top-level `migrations/` dir — see scope.ts). Seed files, dumps and
+// ad-hoc scripts are collected but never parsed here, so a stray `notes.sql`
+// can neither pollute the schema nor fail the scan. Supabase migration
+// filenames are timestamp-prefixed, so sorting by path gives application order
+// without trusting the caller's array order. Tables, views and functions are
+// keyed maps so a later CREATE OR REPLACE or ALTER overwrites the earlier
+// definition; DROP removes them. A migration file that fails to parse is
+// recorded as a parse failure and contributes nothing — the scan is incomplete.
 export async function buildSchema(
   files: ScannedFile[],
   parseQuery: ParseQuery,
 ): Promise<SchemaBuild> {
   const sql = files
-    .filter((f) => f.path.toLowerCase().endsWith(".sql"))
+    .filter((f) => f.path.toLowerCase().endsWith(".sql") && isMigrationSql(f.path))
     .sort((a, b) => a.path.localeCompare(b.path));
 
   const ctx: Ctx = {
@@ -45,6 +51,7 @@ export async function buildSchema(
     views: new Map(),
     functions: new Map(),
     policies: [],
+    revokedPublicFunctions: new Set(),
   };
   const parseFailures: ParseFailure[] = [];
 
@@ -120,6 +127,11 @@ interface Ctx {
   views: Map<string, ViewState>;
   functions: Map<string, FunctionState>;
   policies: PolicyState[];
+  // Function identities (last name segment) whose EXECUTE was revoked from
+  // PUBLIC. Tracked separately from FunctionState so a REVOKE that precedes a
+  // CREATE, or a CREATE OR REPLACE (which keeps the existing ACL in Postgres),
+  // still resolves correctly.
+  revokedPublicFunctions: Set<string>;
 }
 
 function applyStatement(
@@ -179,6 +191,8 @@ function applyStatement(
         roles: readRoles(body.roles),
         usingTrue: isLiteralTrue(body.qual),
         withCheckTrue: isLiteralTrue(body.with_check),
+        usingUserMetadata: referencesUserMetadata(body.qual),
+        withCheckUserMetadata: referencesUserMetadata(body.with_check),
         file: file.path,
         line: lineFromOffset(file.content, rel.location),
       });
@@ -194,8 +208,14 @@ function applyStatement(
       if (!policy) return;
       const roles = body.roles;
       if (roles !== undefined) policy.roles = readRoles(roles);
-      if (body.qual !== undefined) policy.usingTrue = isLiteralTrue(body.qual);
-      if (body.with_check !== undefined) policy.withCheckTrue = isLiteralTrue(body.with_check);
+      if (body.qual !== undefined) {
+        policy.usingTrue = isLiteralTrue(body.qual);
+        policy.usingUserMetadata = referencesUserMetadata(body.qual);
+      }
+      if (body.with_check !== undefined) {
+        policy.withCheckTrue = isLiteralTrue(body.with_check);
+        policy.withCheckUserMetadata = referencesUserMetadata(body.with_check);
+      }
       return;
     }
     case "DropStmt":
@@ -215,10 +235,17 @@ function applyStatement(
     case "CreateFunctionStmt": {
       const fn = readNameList(body.funcname);
       if (!fn || !fn.exposed) return;
+      const previous = ctx.functions.get(fn.identity);
       ctx.functions.set(fn.identity, {
         qualified: fn.qualified,
         securityDefiner: hasSecurityDefiner(body.options),
         setsSearchPath: hasSetSearchPath(body.options),
+        returnsTrigger: returnsTriggerType(body.returnType),
+        referencesAuthCheck: AUTH_CHECK_RE.test(collectStringValues(body).join("\n")),
+        // CREATE OR REPLACE keeps the existing ACL in Postgres, and a REVOKE may
+        // precede this statement in replay order — either way the flag survives.
+        executeRevokedFromPublic:
+          previous?.executeRevokedFromPublic ?? ctx.revokedPublicFunctions.has(fn.identity),
         file: file.path,
         line: lineFromOffset(file.content, earliestOptionLocation(body.options)),
       });
@@ -245,8 +272,49 @@ function applyStatement(
       }
       return;
     }
+    case "GrantStmt": {
+      applyGrant(ctx, body);
+      return;
+    }
     default:
       return;
+  }
+}
+
+// Postgres grants EXECUTE on new functions to PUBLIC, and both `anon` and
+// `authenticated` inherit it — so a SECURITY DEFINER function is RPC-callable
+// by anyone unless EXECUTE is revoked from PUBLIC specifically. Revoking from
+// `anon` alone changes nothing (the PUBLIC grant still reaches it). We therefore
+// track only PUBLIC revokes; GRANTs never widen exposure beyond the default.
+function applyGrant(ctx: Ctx, body: Record<string, unknown>): void {
+  if (fieldString(body, "objtype") !== "OBJECT_FUNCTION") return;
+  if (body.is_grant === true) return; // REVOKE only; is_grant is absent when false
+  const privileges = fieldArray(body, "privileges");
+  const closesExecute =
+    privileges.length === 0 ||
+    privileges.some((item) => {
+      const priv = unwrapNode(item);
+      if (priv?.kind !== "AccessPriv") return false;
+      const name = fieldString(priv.body, "priv_name");
+      return name === "execute" || name === "all";
+    });
+  if (!closesExecute) return;
+  const hitsPublic = fieldArray(body, "grantees").some((item) => {
+    const spec = unwrapNode(item);
+    return (
+      spec?.kind === "RoleSpec" &&
+      fieldString(spec.body, "roletype") === "ROLESPEC_PUBLIC"
+    );
+  });
+  if (!hitsPublic) return;
+  for (const object of fieldArray(body, "objects")) {
+    const withArgs = unwrapNode(object);
+    if (withArgs?.kind !== "ObjectWithArgs") continue;
+    const fn = readNameList(fieldArray(withArgs.body, "objname"));
+    if (!fn || !fn.exposed) continue;
+    ctx.revokedPublicFunctions.add(fn.identity);
+    const target = ctx.functions.get(fn.identity);
+    if (target) target.executeRevokedFromPublic = true;
   }
 }
 
@@ -260,7 +328,11 @@ function applyDrop(ctx: Ctx, body: Record<string, unknown>): void {
     const name = path[path.length - 1];
     if (removeType === "OBJECT_TABLE") ctx.tables.delete(name);
     else if (removeType === "OBJECT_VIEW") ctx.views.delete(name);
-    else if (removeType === "OBJECT_FUNCTION") ctx.functions.delete(name);
+    else if (removeType === "OBJECT_FUNCTION") {
+      ctx.functions.delete(name);
+      // DROP resets the function's ACL — a later CREATE starts from PUBLIC EXECUTE.
+      ctx.revokedPublicFunctions.delete(name);
+    }
     else if (removeType === "OBJECT_POLICY" && path.length >= 2) {
       const tableName = path[path.length - 2];
       ctx.policies = ctx.policies.filter(
@@ -406,3 +478,33 @@ function earliestOptionLocation(nodes: unknown): number {
   }
   return Number.isFinite(min) ? min : 0;
 }
+
+// The three names a policy must never treat as authorization inputs: they live
+// in the caller's own JWT (user_metadata) or on auth.users.raw_user_meta_data,
+// both of which `supabase.auth.updateUser()` lets the user rewrite. app_metadata
+// is deliberately absent — only the server can write it.
+const USER_METADATA_NAMES = new Set([
+  "user_metadata",
+  "raw_user_meta_data",
+  "raw_user_metadata",
+]);
+
+function referencesUserMetadata(node: unknown): boolean {
+  return collectStringValues(node).some((s) => USER_METADATA_NAMES.has(s.toLowerCase()));
+}
+
+// RETURNS TRIGGER / EVENT_TRIGGER functions are invoked by the engine, never
+// through PostgREST /rpc, so they are out of scope for the anonymous-call rule.
+function returnsTriggerType(node: unknown): boolean {
+  if (!isRecord(node)) return false;
+  const names = stringNodes(fieldArray(node, "names"));
+  const last = names[names.length - 1];
+  return last !== undefined && /^(trigger|event_trigger)$/i.test(last);
+}
+
+// Caller-verification signals inside a function body. The body arrives as a
+// string literal (`AS $$…$$`), so — like the competing linters — this is a text
+// scan, but over the parser-extracted body rather than raw SQL, so comments and
+// string escapes in the surrounding statement cannot confuse it.
+const AUTH_CHECK_RE =
+  /\bauth\s*\.\s*(?:uid|jwt|role)\s*\(|current_setting\s*\(\s*'request\.jwt|\bcurrent_user\b|\bsession_user\b|\braise\s+exception\b/i;

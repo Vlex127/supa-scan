@@ -58,6 +58,34 @@ export function stringNodes(items: unknown): string[] {
   return out;
 }
 
+// Collect every `String` leaf's sval in an arbitrary AST subtree, in order.
+// Used where a rule needs the text inside an expression or function body — e.g.
+// a policy's `auth.jwt() -> 'user_metadata'` operand or a function's `AS $$…$$`
+// source — without coupling to a specific node shape. Non-node records are
+// traversed as plain objects so List wrappers and raw bodies both work.
+export function collectStringValues(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const item of node) collectStringValues(item, out);
+    return out;
+  }
+  if (!isRecord(node)) return out;
+  const wrapped = unwrapNode(node);
+  if (wrapped?.kind === "String") {
+    const value = fieldString(wrapped.body, "sval");
+    if (value !== undefined) out.push(value);
+    return out;
+  }
+  const target = wrapped ? wrapped.body : node;
+  for (const value of Object.values(target)) {
+    // Primitive string fields are leaves too: A_Const carries a string literal
+    // as { sval: { sval: "..." } } rather than a { String } node, so the unwrap
+    // path alone would miss every quoted operand in a policy expression.
+    if (typeof value === "string") out.push(value);
+    else collectStringValues(value, out);
+  }
+  return out;
+}
+
 // Last segment of a dotted name; the parser normalizes identifiers, so this is
 // a stable identity across `todos` and `public.todos`.
 export function lastSegment(name: string): string {
