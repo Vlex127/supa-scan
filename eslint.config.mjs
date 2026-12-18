@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Compiled CLI output (tsc -p tsconfig.cli.json) — CommonJS, not source.
     "dist/**",
+    // Vitest coverage output — generated, not source.
+    "coverage/**",
   ]),
 ]);
 
