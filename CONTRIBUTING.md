@@ -35,9 +35,9 @@ lists every new rule under "New rules". See the versioning policy there.
 1. Ensure `main` is green and `CHANGELOG.md` has an `[x.y.z]` entry.
 2. Bump `version` in `package.json` (semver; new rules = minor).
 3. `git tag v<x.y.z> && git push origin v<x.y.z>`.
-4. `.github/workflows/release.yml` verifies, publishes to npm with provenance
-   (needs `NPM_TOKEN` or npm Trusted Publishing configured), creates the GitHub
-   Release, and moves the major tag (`v1` for `v1.x.y`).
+4. `.github/workflows/release.yml` verifies, creates the GitHub Release, and
+   moves the major tag (`v1` for `v1.x.y`).
 
-The GitHub Action is consumed by full commit SHA; the moving `v1` tag is a
-convenience for casual users — Dependabot bumps both.
+There is no npm package — the package stays `private`. Distribution is the
+composite Action (consumed by full commit SHA or the `v1` tag) and the static
+web UI on GitHub Pages.

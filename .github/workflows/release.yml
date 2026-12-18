@@ -2,14 +2,11 @@ name: Release
 
 # Cut a release by pushing a semver tag: `git tag v0.2.0 && git push origin v0.2.0`.
 # The tag MUST equal package.json's version — enforced below. Flow: full verify
-# gate → npm publish (with provenance) → GitHub Release → move the major tag
-# (v1 for v1.x.y) so casual Action consumers can pin `@v1` while security-
-# conscious ones keep full-SHA pins.
+# gate → GitHub Release → move the major tag (v1 for v1.x.y) so casual Action
+# consumers can pin `@v1` while security-conscious ones keep full-SHA pins.
 #
-# npm auth: set the NPM_TOKEN secret (granular token, bypass-2fa NOT needed for
-# CI) OR configure npm Trusted Publishing for this repo on npmjs.com — with
-# trusted publishing, no secret is needed; `id-token: write` above provides the
-# OIDC token `--provenance` requires either way.
+# No npm publish: the package stays `private` — distribution is the composite
+# Action (this repo, by ref/SHA/tag) and the static web UI on GitHub Pages.
 
 on:
   push:
@@ -17,7 +14,6 @@ on:
 
 permissions:
   contents: write # GitHub Release + moving the major tag
-  id-token: write # npm provenance / trusted publishing
 
 concurrency:
   group: release-${{ github.ref }}
@@ -66,8 +62,8 @@ jobs:
       - name: Scan the secure fixture (must be clean)
         run: node dist/cli/bin.js fixtures/secure --fail-on info
 
-  publish:
-    name: Publish npm package + GitHub Release
+  release:
+    name: GitHub Release + major tag
     needs: verify
     runs-on: ubuntu-latest
     steps:
@@ -104,21 +100,6 @@ jobs:
             }
             console.log('Releasing supa-scan@' + v);
           "
-
-      # npm auth: NPM_TOKEN secret if set; otherwise rely on Trusted Publishing
-      # configured on npmjs.com (OIDC via id-token: write, no token at all).
-      - name: Configure npm auth
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NODE_AUTH_TOKEN" ]; then
-            echo "//registry.npmjs.org/:_authToken=$NODE_AUTH_TOKEN" >> .npmrc
-          else
-            echo "No NPM_TOKEN — relying on npm Trusted Publishing (OIDC)."
-          fi
-
-      - name: Publish to npm with provenance
-        run: npm publish --provenance --access public
 
       - name: Create GitHub Release
         env:

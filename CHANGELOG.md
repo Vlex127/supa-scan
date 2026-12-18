@@ -16,8 +16,8 @@ All notable changes to this project are documented here. The format follows
   semantics, dropped Node versions. `major` only (currently pre-1.0, so breaking
   changes may also ship as `0.x` minors with a clear note).
 
-Pin accordingly: the GitHub Action is consumed by full commit SHA (Dependabot
-bumps it); the CLI, once published to npm, is consumed by exact version.
+Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
+`v1` tag (Dependabot bumps both); there is no npm package.
 
 ## [Unreleased]
 
@@ -36,13 +36,12 @@ bumps it); the CLI, once published to npm, is consumed by exact version.
 - SARIF results now carry `partialFingerprints` (`supa-scan/v1`), so GitHub code
   scanning deduplicates alerts across line shifts instead of re-opening them.
 - `package.json` publish metadata (`engines`, `bin`, `files`, `repository`,
-  keywords); the package is publishable — `next`/`react` moved to devDependencies
-  so the npm tarball ships only the CLI engine (`libpg-query` is the sole runtime
-  dependency).
-- Release pipeline: `.github/workflows/release.yml` publishes to npm with
-  provenance (or npm Trusted Publishing) and creates a GitHub Release on semver
-  tags; CI now runs a Node 20/22 matrix, coverage, actionlint, and a composite
-  Action self-test against `fixtures/insecure`.
+  keywords); package stays `private` — distribution is the composite Action and
+  the GitHub Pages web UI, not npm.
+- Release pipeline: `.github/workflows/release.yml` creates a GitHub Release on
+  semver tags and moves the major Action tag (`v1`); CI now runs a Node 20/22
+  matrix, coverage, actionlint, and a composite Action self-test against
+  `fixtures/insecure`.
 
 ### Fixed
 
