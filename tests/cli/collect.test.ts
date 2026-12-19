@@ -94,6 +94,38 @@ describe("collectFiles", () => {
     expect(result.inputIncomplete).toBe(true); // we intended to read this SQL but could not
   });
 
+  it("decodes a UTF-16LE file with a BOM instead of dropping it as binary", () => {
+    const utf16 = Buffer.concat([
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from("create table public.t (id int);", "utf16le"),
+    ]);
+    write("utf16.sql", utf16);
+    const result = collectFiles(root, BIG);
+    expect(result.files).toHaveLength(1);
+    expect(result.files[0].content).toContain("create table public.t");
+    expect(result.files[0].content).not.toContain("�");
+    expect(result.inputIncomplete).toBe(false);
+  });
+
+  it("decodes a UTF-16BE file with a BOM", () => {
+    const be = Buffer.concat([
+      Buffer.from([0xfe, 0xff]),
+      Buffer.from("select 1;", "utf16le").swap16(),
+    ]);
+    write("utf16be.sql", be);
+    const result = collectFiles(root, BIG);
+    expect(result.files[0]?.content).toBe("select 1;");
+  });
+
+  it("still drops UTF-16-looking bytes without a BOM as binary", () => {
+    // NUL-riddled bytes but no BOM — indistinguishable from a real binary blob.
+    write("no-bom.sql", Buffer.from([0x73, 0x00, 0x65, 0x00, 0x6c, 0x00]));
+    const result = collectFiles(root, BIG);
+    expect(result.files).toHaveLength(0);
+    expect(result.skipped[0]?.reason).toBe("binary");
+    expect(result.inputIncomplete).toBe(true);
+  });
+
   it("caps the file count and marks the scan incomplete when .sql files are pushed out", () => {
     write("a.sql", "select 1;");
     write("b.sql", "select 2;");

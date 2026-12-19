@@ -1,0 +1,12 @@
+{
+  "complete": true,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.cloudflare.example",
+      "object": "CLOUDFLARE_API_TOKEN"
+    }
+  ]
+}

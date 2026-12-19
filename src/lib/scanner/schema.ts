@@ -56,6 +56,10 @@ export async function buildSchema(
   const parseFailures: ParseFailure[] = [];
 
   for (const file of sql) {
+    // An empty (or whitespace-only) migration is a no-op — Postgres accepts it
+    // and it cannot hide findings, so it must not fail the parse. Real projects
+    // do commit empty placeholder migrations.
+    if (file.content.trim() === "") continue;
     let stmts: unknown[];
     try {
       const result = await parseQuery(file.content);

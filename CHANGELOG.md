@@ -76,3 +76,16 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   `input.sql` path that the schema builder never parses — every pasted scan
   reported a vacuous clean result. Pasted SQL is now named like a migration
   (`supabase/migrations/0000_pasted.sql`) so it is parsed and schema rules run.
+- Empty (or whitespace-only) migration files are now treated as no-ops instead
+  of `PARSE_FAILED` — real projects commit empty placeholder migrations, and an
+  empty file cannot hide findings. Found by the new golden corpus.
+- UTF-16 files with a BOM are now decoded and scanned instead of dropped as
+  binary — generated Supabase type files are sometimes UTF-16, and dropping
+  them marked scans incomplete. UTF-16 without a BOM still drops (indistinguishable
+  from a real binary blob). Applies to CLI and web collectors.
+- **Golden corpus** (`corpus/` + `scripts/corpus.mjs`): seven real OSS Supabase
+  projects pinned by SHA with expected-findings snapshots, completeness flags,
+  and parse-failure counts. Manual network check, not CI.
+- **Parity matrix** (`docs/PARITY.md`): every rule mapped to its splinter lint /
+  Security Advisor equivalent, uncovered advisor lints with feasibility notes,
+  and documented divergences.

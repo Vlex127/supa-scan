@@ -1,0 +1,114 @@
+{
+  "complete": true,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.pomodoro_logs"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.profiles"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.sessions"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.sessions"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/003_rls_sessions.sql",
+      "object": "sessions"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/006_session_mode.sql",
+      "object": "public.sessions"
+    },
+    {
+      "ruleId": "POLICY_PERMISSIVE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.sessions"
+    },
+    {
+      "ruleId": "POLICY_PERMISSIVE",
+      "severity": "high",
+      "file": "supabase/migrations/001_init.sql",
+      "object": "public.sessions"
+    },
+    {
+      "ruleId": "RLS_DISABLED",
+      "severity": "high",
+      "file": "supabase/migrations/022_set_relay_config.sql",
+      "object": "public.bonfire_relay_config"
+    },
+    {
+      "ruleId": "SECDEF_NO_AUTH_CHECK",
+      "severity": "high",
+      "file": "supabase/migrations/014_sanitize_stats_inputs.sql",
+      "object": "public.increment_profile_stats"
+    },
+    {
+      "ruleId": "SECDEF_NO_AUTH_CHECK",
+      "severity": "high",
+      "file": "supabase/migrations/027_fix_diagnostic_function.sql",
+      "object": "public.test_pomodoro_insert"
+    },
+    {
+      "ruleId": "SECDEF_NO_AUTH_CHECK",
+      "severity": "high",
+      "file": "supabase/migrations/20260924120000_bonfire_privacy_and_seats.sql",
+      "object": "public.leave_bonfire"
+    },
+    {
+      "ruleId": "SECDEF_NO_AUTH_CHECK",
+      "severity": "high",
+      "file": "supabase/migrations/20260924120000_bonfire_privacy_and_seats.sql",
+      "object": "public.touch_bonfire_seat"
+    },
+    {
+      "ruleId": "SECDEF_NO_SEARCH_PATH",
+      "severity": "high",
+      "file": "supabase/migrations/011_fix_host_only_trigger.sql",
+      "object": "public.prevent_is_public_change_by_non_host"
+    },
+    {
+      "ruleId": "SECDEF_NO_SEARCH_PATH",
+      "severity": "high",
+      "file": "supabase/migrations/20260924120000_bonfire_privacy_and_seats.sql",
+      "object": "public.bonfire_notify_edge"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "CRON_SECRET"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "SUPABASE_SERVICE_ROLE_KEY"
+    }
+  ]
+}

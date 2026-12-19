@@ -1,0 +1,36 @@
+{
+  "complete": true,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/20230530034630_init.sql",
+      "object": "users"
+    },
+    {
+      "ruleId": "SECDEF_NO_SEARCH_PATH",
+      "severity": "high",
+      "file": "supabase/migrations/20230530034630_init.sql",
+      "object": "public.handle_new_user"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "STRIPE_SECRET_KEY"
+    }
+  ]
+}

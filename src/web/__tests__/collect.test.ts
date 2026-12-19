@@ -74,6 +74,43 @@ it("detects a binary scannable file by a NUL byte in the head", async () => {
   expect(out.inputIncomplete).toBe(true);
 });
 
+it("decodes a UTF-16LE file via readBytes instead of dropping it as binary", async () => {
+  // Build real UTF-16LE bytes: BOM + encoded text.
+  const text = "select 1;";
+  const utf16: number[] = [0xff, 0xfe];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    utf16.push(code & 0xff, code >> 8);
+  }
+  const all = new Uint8Array(utf16);
+  const input: BrowserFile = {
+    path: "migrations/utf16.sql",
+    sizeBytes: all.length,
+    readText: async () => "mojibake",
+    readHead: async () => all.slice(0, 8192),
+    readBytes: async () => all,
+  };
+  const out = await collectBrowserFiles([input]);
+  expect(out.files).toHaveLength(1);
+  expect(out.files[0].content).toBe("select 1;");
+  expect(out.inputIncomplete).toBe(false);
+});
+
+it("drops a UTF-16 file as binary when the caller cannot supply bytes", async () => {
+  const utf16: number[] = [0xff, 0xfe, 0x73, 0x00, 0x65, 0x00];
+  const input: BrowserFile = {
+    path: "migrations/utf16.sql",
+    sizeBytes: utf16.length,
+    readText: async () => "x",
+    readHead: async () => new Uint8Array(utf16),
+    // no readBytes
+  };
+  const out = await collectBrowserFiles([input]);
+  expect(out.files).toHaveLength(0);
+  expect(out.skipped).toEqual([{ path: "migrations/utf16.sql", reason: "binary" }]);
+  expect(out.inputIncomplete).toBe(true);
+});
+
 it("never reads an oversized file's text (size checked before read)", async () => {
   let readTextCalled = false;
   const oversized: BrowserFile = {

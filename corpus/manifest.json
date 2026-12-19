@@ -1,0 +1,54 @@
+{
+  "comment": "Golden corpus: real OSS Supabase projects pinned by commit SHA. scripts/corpus.mjs downloads each tarball, scans it with the built CLI, and diffs normalized findings against corpus/expected/<name>.json. Run `node scripts/corpus.mjs --update` to regenerate snapshots after intentional rule/engine changes; run without flags to check for regressions. Requires `pnpm build:cli` first. Network access required — this is a manual check, not part of CI.",
+  "projects": [
+    {
+      "name": "nextjs-subscription-payments",
+      "repo": "supabase-community/nextjs-subscription-payments",
+      "sha": "981f347456ebdb45b339f1e0b256312990facbe0",
+      "license": "MIT",
+      "note": "Canonical Supabase example app (Stripe subscriptions)."
+    },
+    {
+      "name": "jet",
+      "repo": "karmasakshi/jet",
+      "sha": "320d42bcbc53f5643541b9a349887e659ef2ea4e",
+      "license": "MIT",
+      "note": "Job tracker with RBAC migrations."
+    },
+    {
+      "name": "bumpfree",
+      "repo": "theLucius7/bumpfree",
+      "sha": "ab7b34a57790ae704d1165380dbf0c4f3836a391",
+      "license": "MIT",
+      "note": "Small app, 8 migrations."
+    },
+    {
+      "name": "dotstell",
+      "repo": "dotstell/dotstell",
+      "sha": "780dfcf648f3d4655ec5a81bc6effe581ba9e5fe",
+      "license": "AGPL-3.0",
+      "note": "MCP-related app, 14 migrations."
+    },
+    {
+      "name": "bonfire",
+      "repo": "MinitJain/bonfire",
+      "sha": "328680e8037678b0981ed12c6dda97ce43530032",
+      "license": "AGPL-3.0",
+      "note": "38 migrations — mid-size schema history."
+    },
+    {
+      "name": "RoboPrep",
+      "repo": "oplisty/RoboPrep",
+      "sha": "3c95553ae143243067fa32eeab06f24a4c6238e9",
+      "license": "none",
+      "note": "25 migrations; unlicensed upstream — findings snapshots only, no code is redistributed."
+    },
+    {
+      "name": "hs-events",
+      "repo": "BorisVDH-pcs/hs-events",
+      "sha": "d4effe98e2bdf7b7c154d072f95812388e51861e",
+      "license": "none",
+      "note": "142 migrations — stress test for schema-state replay."
+    }
+  ]
+}

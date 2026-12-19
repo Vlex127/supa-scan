@@ -1,0 +1,12 @@
+{
+  "complete": false,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "VIEW_NO_SECURITY_INVOKER",
+      "severity": "medium",
+      "file": "supabase/migrations/0004_knowledge_search.sql",
+      "object": "public.questions_with_stats"
+    }
+  ]
+}

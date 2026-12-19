@@ -1,0 +1,36 @@
+{
+  "complete": false,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/0006_admin_and_ship_spacing.sql",
+      "object": "profiles"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/20261026130000_profile_accounts.sql",
+      "object": "profile_accounts"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/20261026130000_profile_accounts.sql",
+      "object": "profile_accounts"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/20261026130000_profile_accounts.sql",
+      "object": "profile_accounts"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": "web/.env.production",
+      "object": "VITE_SUPABASE_ANON_KEY"
+    }
+  ]
+}

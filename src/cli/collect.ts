@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { runScan } from "../lib/scanner";
 import type { ScanResult, ScannedFile } from "../lib/scanner/types";
 import { isScannable, isVendoredFile } from "../lib/scanner/scope";
+import { decodeTextBytes, sniffTextEncoding } from "../lib/scanner/encoding";
 import {
   DEFAULT_CAPS,
   EXCLUDED_DIRS,
@@ -140,11 +141,18 @@ export function collectFiles(
         drop(rel, "size");
         continue;
       }
+      // A UTF-16 BOM means readable text, not binary — decode it instead of
+      // dropping on the NUL-byte sniff. (UTF-16 without a BOM still drops.)
+      const encoding = sniffTextEncoding(buffer);
+      if (encoding !== "utf-8") {
+        files.push({ path: rel, content: decodeTextBytes(buffer, encoding) });
+        continue;
+      }
       if (looksBinary(buffer)) {
         drop(rel, "binary");
         continue;
       }
-      files.push({ path: rel, content: buffer.toString("utf8") });
+      files.push({ path: rel, content: decodeTextBytes(buffer, "utf-8") });
     }
   };
 

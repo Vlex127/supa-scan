@@ -330,7 +330,27 @@ pnpm lint                        # eslint
 pnpm build:cli                   # compile the CLI to dist/ (CommonJS)
 node dist/cli/bin.js fixtures/insecure   # scan a sample project (exit 1)
 pnpm build                       # next build
+node scripts/corpus.mjs          # golden-corpus check (needs network + build:cli)
 ```
+
+### Golden corpus
+
+`corpus/manifest.json` pins seven real OSS Supabase projects by commit SHA.
+`node scripts/corpus.mjs` downloads each tarball, scans it with the built CLI,
+and diffs normalized findings (`ruleId`/`severity`/`file`/`object`) plus the
+`complete` flag against `corpus/expected/<name>.json`. It is a manual check —
+network-dependent, so CI runs the in-repo fixtures instead — but it is the
+false-negative tripwire: a rule regression or engine change that alters real-
+world output shows up as a diff. `--update` regenerates snapshots after
+intentional changes.
+
+### vs splinter / Security Advisor
+
+[docs/PARITY.md](docs/PARITY.md) maps every rule to its splinter lint /
+Security Advisor equivalent (or explains why none exists), lists the advisor
+lints we don't cover yet with static-feasibility notes, and documents where
+the two tools genuinely diverge — they are complements: Advisor sees the live
+DB, supa-scan sees the repo and the PR.
 
 ## License
 

@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "parseFailures": 0,
+  "findings": [
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/007_notebooks_constraints.sql",
+      "object": "notebooks"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/012_mcp.sql",
+      "object": "public.mcp_tokens"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/012_mcp.sql",
+      "object": "public.mcp_tokens"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/012_mcp.sql",
+      "object": "public.mcp_tokens"
+    },
+    {
+      "ruleId": "POLICY_ANON_WRITE",
+      "severity": "high",
+      "file": "supabase/migrations/add_notebooks_table.sql",
+      "object": "notebooks"
+    },
+    {
+      "ruleId": "SECRET_COMMITTED",
+      "severity": "high",
+      "file": ".env.local.example",
+      "object": "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+    }
+  ]
+}

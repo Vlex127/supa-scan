@@ -9,6 +9,7 @@ import {
   type SkipReason,
 } from "../lib/scanner/caps";
 import type { ScannedFile } from "../lib/scanner/types";
+import { decodeTextBytes, sniffTextEncoding } from "../lib/scanner/encoding";
 
 // Browser-side counterpart to the CLI collector (src/cli/collect.ts). Same scope
 // decisions (isScannable / isVendoredFile), the same caps and skip vocabulary from
@@ -25,9 +26,14 @@ export interface BrowserFile {
   path: string; // already a relative POSIX path
   sizeBytes: number;
   readText(): Promise<string>;
-  // First bytes, for the NUL-byte binary sniff. The CLI reads the whole buffer; the
-  // browser reads only this head, then the text — so an oversized file costs nothing.
+  // First bytes, for the NUL-byte binary sniff and the UTF BOM check. The CLI
+  // reads the whole buffer; the browser reads only this head, then the text —
+  // so an oversized file costs nothing.
   readHead(): Promise<Uint8Array>;
+  // Full bytes, needed only when the head sniffs as UTF-16 (File.text() would
+  // mojibake it). Optional: callers that cannot supply bytes drop UTF-16 files
+  // as binary rather than scan garbage.
+  readBytes?(): Promise<Uint8Array>;
 }
 
 export interface WebCollection {
@@ -92,6 +98,24 @@ export async function collectBrowserFiles(
       drop(input.path, "unreadable");
       continue;
     }
+    // A UTF-16 BOM means readable text, not binary — decode the raw bytes
+    // instead of dropping on the NUL-byte sniff (File.text() would mojibake).
+    const encoding = sniffTextEncoding(head);
+    if (encoding !== "utf-8") {
+      if (!input.readBytes) {
+        drop(input.path, "binary");
+        continue;
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = await input.readBytes();
+      } catch {
+        drop(input.path, "unreadable");
+        continue;
+      }
+      files.push({ path: input.path, content: decodeTextBytes(bytes, encoding) });
+      continue;
+    }
     if (containsNul(head)) {
       drop(input.path, "binary");
       continue;
@@ -103,6 +127,8 @@ export async function collectBrowserFiles(
       drop(input.path, "unreadable");
       continue;
     }
+    // Strip a leading UTF-8 BOM codepoint so it cannot perturb first-line rules.
+    if (content.charCodeAt(0) === 0xfeff) content = content.slice(1);
     files.push({ path: input.path, content });
   }
 
@@ -113,6 +139,10 @@ export async function collectBrowserFiles(
 
 function headOf(file: File): Promise<Uint8Array> {
   return file.slice(0, BINARY_SNIFF_BYTES).arrayBuffer().then((buffer) => new Uint8Array(buffer));
+}
+
+function bytesOf(file: File): Promise<Uint8Array> {
+  return file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
 }
 
 // An entry chosen through `<input webkitdirectory>` or drag-and-drop carries its
@@ -134,6 +164,7 @@ export function toBrowserFiles(files: readonly File[]): BrowserFile[] {
     sizeBytes: file.size,
     readText: () => file.text(),
     readHead: () => headOf(file),
+    readBytes: () => bytesOf(file),
   }));
 }
 
@@ -175,6 +206,7 @@ function fileToEntry(fileEntry: FileSystemFileEntry, root: string): Promise<Brow
           sizeBytes: file.size,
           readText: () => file.text(),
           readHead: () => headOf(file),
+          readBytes: () => bytesOf(file),
         });
       },
       () => reject(new Error("could not read a dropped file")),

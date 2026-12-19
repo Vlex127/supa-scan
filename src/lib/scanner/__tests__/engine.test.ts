@@ -557,6 +557,19 @@ describe("migration scoping", () => {
     );
     expect(result.findings).toHaveLength(0);
   });
+
+  it("treats an empty migration file as a no-op, not a parse failure", async () => {
+    const result = await runScan(
+      files(
+        ["supabase/migrations/0001.sql", "create table public.todos (id bigint primary key);"],
+        ["supabase/migrations/0002_empty.sql", ""],
+        ["supabase/migrations/0003_ws.sql", "  \n\t  "],
+      ),
+    );
+    expect(result.complete).toBe(true);
+    expect(result.parseFailures).toHaveLength(0);
+    expect(result.findings.map((f) => f.ruleId)).toContain("RLS_DISABLED");
+  });
 });
 
 describe("scanner robustness", () => {
