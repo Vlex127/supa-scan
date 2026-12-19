@@ -28,6 +28,16 @@ export interface ScanReport {
   skipped: SkippedFile[];
   skippedTotal: number;
   skipCounts: Record<SkipReason, number>;
+  // Findings accepted via baseline or inline ignore. They are reported but
+  // never gate the exit code; `result.findings` holds only active findings.
+  // Optional so the browser report builder (src/web/exports.ts) stays valid —
+  // the web UI has no suppression mechanisms and simply omits the field.
+  suppressed?: SuppressedFinding[];
+}
+
+export interface SuppressedFinding {
+  finding: Finding;
+  via: "baseline" | "inline-ignore";
 }
 
 const SKIP_REASONS: readonly SkipReason[] = ["size", "count", "binary", "symlink", "unreadable"];
@@ -52,6 +62,7 @@ interface Summary {
   parseFailures: number;
   skipped: number;
   skipCounts: Record<string, number>;
+  suppressed: number;
 }
 
 function summarize(report: ScanReport): Summary {
@@ -70,6 +81,7 @@ function summarize(report: ScanReport): Summary {
     parseFailures: report.result.parseFailures.length,
     skipped: report.skippedTotal,
     skipCounts,
+    suppressed: report.suppressed?.length ?? 0,
   };
 }
 
@@ -112,6 +124,11 @@ export function formatJson(report: ScanReport): string {
       path: sanitizeText(s.path),
       reason: s.reason,
     })),
+    suppressed: (report.suppressed ?? []).map((s) => ({
+      ...emitFinding(s.finding),
+      suppressedBy: s.via,
+      fingerprint: fingerprintOf(s.finding),
+    })),
   };
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
@@ -124,7 +141,9 @@ export function formatJson(report: ScanReport): string {
 // for schema rules, so two findings on one table still hash differently).
 // FNV-1a keeps this dependency-free and identical in the CLI and the browser
 // bundle (this module is shared by both via src/web/exports.ts).
-function fingerprintOf(f: Finding): string {
+// Exported for the baseline module: the fingerprint is the stable identity a
+// baseline file stores, and it must be computed identically in every context.
+export function fingerprintOf(f: Finding): string {
   const basis = [f.ruleId, f.file, f.object ?? "", f.evidence].join("|");
   let hash = 0x811c9dc5;
   for (let i = 0; i < basis.length; i++) {
@@ -194,12 +213,12 @@ export function toSarif(report: ScanReport): string {
   const rules = implementedRuleIds();
   const ruleIndex = new Map(rules.map((id, i) => [id, i] as const));
 
-  const results = report.result.findings.map((f) => {
+  const sarifResult = (f: Finding, suppressions?: Record<string, unknown>[]) => {
     const properties: Record<string, unknown> = {
       "security-severity": SECURITY_SEVERITY[f.severity],
     };
     if (f.object !== undefined) properties.object = sanitizeText(f.object);
-    return {
+    const result: Record<string, unknown> = {
       ruleId: f.ruleId,
       ruleIndex: ruleIndex.get(f.ruleId),
       level: SARIF_LEVEL[f.severity],
@@ -215,7 +234,26 @@ export function toSarif(report: ScanReport): string {
       partialFingerprints: { "supa-scan/v1": fingerprintOf(f) },
       properties,
     };
-  });
+    // SARIF suppressions: code scanning renders these as dismissed/suppressed
+    // alerts rather than open ones. "inSource" = an inline ignore comment in
+    // the file; "external" = the baseline file accepted it out-of-band.
+    if (suppressions) result.suppressions = suppressions;
+    return result;
+  };
+
+  const results = report.result.findings.map((f) => sarifResult(f));
+  for (const s of report.suppressed ?? []) {
+    results.push(
+      sarifResult(s.finding, [
+        {
+          kind: s.via === "baseline" ? "external" : "inSource",
+          justification: sanitizeText(
+            s.via === "baseline" ? "accepted in supa-scan baseline" : "supa-scan inline ignore",
+          ),
+        },
+      ]),
+    );
+  }
 
   const failures = report.result.parseFailures;
   const notifications: Record<string, unknown>[] = failures
@@ -253,4 +291,91 @@ export function toSarif(report: ScanReport): string {
     ],
   };
   return `${JSON.stringify(log, null, 2)}\n`;
+}
+
+// --- text format -----------------------------------------------------------
+
+const TEXT_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+
+function bySeverityThenLocation(a: Finding, b: Finding): number {
+  return (
+    TEXT_RANK[b.severity] - TEXT_RANK[a.severity] ||
+    a.file.localeCompare(b.file) ||
+    a.line - b.line ||
+    a.ruleId.localeCompare(b.ruleId)
+  );
+}
+
+function padEnd(s: string, width: number): string {
+  return s.length >= width ? s : s + " ".repeat(width - s.length);
+}
+
+// Human-readable report for terminal use. Same information as JSON, laid out
+// for a person: severity-first ordering, aligned columns, suppressed findings
+// in their own section so "accepted" never hides among "open". Every scanned
+// string passes through sanitizeText — this output goes straight to a tty.
+export function formatText(report: ScanReport): string {
+  const findings = [...report.result.findings].sort(bySeverityThenLocation);
+  const suppressed = [...(report.suppressed ?? [])].sort((a, b) =>
+    bySeverityThenLocation(a.finding, b.finding),
+  );
+  const summary = summarize(report);
+
+  const lines: string[] = [];
+  const sevCounts = (["critical", "high", "medium", "low", "info"] as const)
+    .filter((s) => summary.bySeverity[s] > 0)
+    .map((s) => `${summary.bySeverity[s]} ${s}`)
+    .join(", ");
+  lines.push(
+    `${TOOL_NAME} ${TOOL_VERSION} — ${summary.total} finding${summary.total === 1 ? "" : "s"}` +
+      (sevCounts ? ` (${sevCounts})` : "") +
+      (report.complete ? "" : " — INCOMPLETE SCAN"),
+  );
+  if (suppressed.length > 0) {
+    const byVia = { baseline: 0, "inline-ignore": 0 };
+    for (const s of suppressed) byVia[s.via] += 1;
+    const parts = [
+      byVia.baseline > 0 ? `${byVia.baseline} baseline` : "",
+      byVia["inline-ignore"] > 0 ? `${byVia["inline-ignore"]} inline ignore` : "",
+    ].filter(Boolean);
+    lines.push(`  ${suppressed.length} suppressed (${parts.join(", ")}) — reported, not gated`);
+  }
+  lines.push("");
+
+  if (findings.length > 0) {
+    const ruleW = Math.min(28, Math.max(4, ...findings.map((f) => f.ruleId.length)));
+    const objW = Math.min(30, Math.max(6, ...findings.map((f) => (f.object ?? "-").length)));
+    const sevW = 9;
+    lines.push(
+      `${padEnd("SEVERITY", sevW)}${padEnd("RULE", ruleW + 2)}${padEnd("OBJECT", objW + 2)}LOCATION`,
+    );
+    for (const f of findings) {
+      lines.push(
+        `${padEnd(f.severity.toUpperCase(), sevW)}${padEnd(f.ruleId, ruleW + 2)}` +
+          `${padEnd(sanitizeText(f.object ?? "-"), objW + 2)}${sanitizeText(f.file)}:${f.line}`,
+      );
+      lines.push(`  ${sanitizeText(f.evidence)}`);
+      lines.push(`  fix: ${sanitizeText(f.remediation)}`);
+    }
+    lines.push("");
+  }
+
+  if (suppressed.length > 0) {
+    lines.push("SUPPRESSED (accepted — not gated):");
+    for (const s of suppressed) {
+      const f = s.finding;
+      lines.push(
+        `  ${padEnd(s.via, 13)}${padEnd(f.severity.toUpperCase(), 9)}${padEnd(f.ruleId, 30)}` +
+          `${sanitizeText(f.file)}:${f.line}  fingerprint ${fingerprintOf(f)}`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    `parse failures: ${report.result.parseFailures.length}` +
+      ` · skipped files: ${report.skippedTotal}` +
+      ` · complete: ${report.complete ? "yes" : "NO"}`,
+  );
+  return `${lines.join("\n")}\n`;
 }

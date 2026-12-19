@@ -8,8 +8,11 @@ function runOpts(argv: string[]): RunOptions {
 }
 
 describe("parseArgs", () => {
-  it("defaults root to '.', format json, fail-on info", () => {
-    expect(runOpts([])).toEqual({ root: ".", format: "json", failOn: "info" });
+  it("defaults root to '.', format json, fail-on unset (defers to config)", () => {
+    const opts = runOpts([]);
+    expect(opts.root).toBe(".");
+    expect(opts.format).toBe("json");
+    expect(opts.failOn).toBeUndefined();
   });
 
   it("takes a positional root", () => {
@@ -17,7 +20,10 @@ describe("parseArgs", () => {
   });
 
   it("tolerates the `scan` subcommand", () => {
-    expect(runOpts(["scan", "proj"])).toEqual({ root: "proj", format: "json", failOn: "info" });
+    const opts = runOpts(["scan", "proj"]);
+    expect(opts.root).toBe("proj");
+    expect(opts.format).toBe("json");
+    expect(opts.failOn).toBeUndefined();
   });
 
   it("parses --format both with space and with equals", () => {
@@ -58,5 +64,37 @@ describe("parseArgs", () => {
 
   it("flags a second positional argument", () => {
     expect(parseArgs(["a", "b"]).kind).toBe("usageError");
+  });
+
+  it("parses --format text", () => {
+    expect(runOpts(["--format", "text"]).format).toBe("text");
+    expect(runOpts(["--format=text"]).format).toBe("text");
+  });
+
+  it("flags an invalid --format value including near-misses", () => {
+    expect(parseArgs(["--format", "txt"]).kind).toBe("usageError");
+    expect(parseArgs(["--format", "TEXT"]).kind).toBe("usageError");
+  });
+
+  it("parses --output, --baseline, --update-baseline and --config", () => {
+    const opts = runOpts([
+      "--output",
+      "report.txt",
+      "--baseline",
+      "base.json",
+      "--config",
+      "cfg.json",
+    ]);
+    expect(opts.output).toBe("report.txt");
+    expect(opts.baseline).toBe("base.json");
+    expect(opts.config).toBe("cfg.json");
+    expect(runOpts(["--update-baseline", "b.json"]).updateBaseline).toBe("b.json");
+    expect(runOpts(["--output=r.txt"]).output).toBe("r.txt");
+  });
+
+  it("rejects --baseline together with --update-baseline", () => {
+    expect(parseArgs(["--baseline", "a.json", "--update-baseline", "b.json"]).kind).toBe(
+      "usageError",
+    );
   });
 });

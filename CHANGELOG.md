@@ -42,6 +42,21 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   semver tags and moves the major Action tag (`v1`); CI now runs a Node 20/22
   matrix, coverage, actionlint, and a composite Action self-test against
   `fixtures/insecure`.
+- **`.supa-scan.json` config file** at the scan root: `failOn`,
+  `disabledRules` (any rule except `PARSE_FAILED`), `exclude` (root-relative
+  path prefixes, pruned before reading — never counted as skips), and
+  `baseline`. CLI flags override config values; malformed config exits 2.
+- **Baselines**: `--update-baseline <file>` merges current findings'
+  fingerprints (the same line-independent identity as SARIF
+  `partialFingerprints`) into a JSON file; `--baseline <file>` or the config
+  `baseline` field suppresses matches. Suppressed findings stay visible —
+  `suppressed[]` in JSON, SARIF `suppressions` (`external`/`inSource`) — but
+  never gate the exit code.
+- **Inline ignores**: `-- supa-scan: ignore RULE_ID` (also `//`, `#`,
+  `/* */`) suppresses findings on the directive's line or the next; comma
+  lists and `all` supported.
+- **`--format text`** human-readable report and **`--output <path>`** to write
+  any format to a file.
 
 ### Fixed
 

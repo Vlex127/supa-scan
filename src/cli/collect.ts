@@ -54,7 +54,11 @@ function looksBinary(buffer: Buffer): boolean {
   return false;
 }
 
-export function collectFiles(root: string, caps: Caps = DEFAULT_CAPS): CollectionResult {
+export function collectFiles(
+  root: string,
+  caps: Caps = DEFAULT_CAPS,
+  exclude?: (relPath: string) => boolean,
+): CollectionResult {
   const absRoot = resolve(root);
   let rootStat;
   try {
@@ -98,6 +102,10 @@ export function collectFiles(root: string, caps: Caps = DEFAULT_CAPS): Collectio
       const full = join(dir, entry.name);
       if (EXCLUDED_DIRS.has(entry.name)) continue; // never a path out of the project
       const rel = relOf(full);
+      // Config-excluded paths are "not our input" — pruned before the scannable
+      // check so a whole excluded directory is never descended into, and a skip
+      // is never recorded (the user asked for it to be ignored, not analyzed).
+      if (exclude?.(rel)) continue;
       // An entry is "of interest" only if a rule could actually analyze it: a
       // scannable extension (SQL, source, env) that is not vendored/generated. We
       // read ONLY those, so non-input files (images, docs) are never read into memory
@@ -155,8 +163,12 @@ export interface ScanOutcome {
   complete: boolean;
 }
 
-export async function scanRoot(root: string, caps: Caps = DEFAULT_CAPS): Promise<ScanOutcome> {
-  const collection = collectFiles(root, caps);
+export async function scanRoot(
+  root: string,
+  caps: Caps = DEFAULT_CAPS,
+  exclude?: (relPath: string) => boolean,
+): Promise<ScanOutcome> {
+  const collection = collectFiles(root, caps, exclude);
   const result = await runScan(collection.files);
   return {
     result,

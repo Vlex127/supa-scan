@@ -68,9 +68,45 @@ node dist/cli/bin.js [scan] [options] [root]
 
 node dist/cli/bin.js                      # scan the current dir, JSON to stdout
 node dist/cli/bin.js --format sarif .     # SARIF 2.1.0 for GitHub code scanning
+node dist/cli/bin.js --format text .      # human-readable table
 node dist/cli/bin.js --fail-on high .     # exit 1 only on high-or-worse findings
+node dist/cli/bin.js --output report.sarif --format sarif .
 node dist/cli/bin.js --help               # full help
 ```
+
+### Config file, baselines, and inline ignores
+
+A `.supa-scan.json` at the scan root tunes the run (CLI flags always win):
+
+```json
+{
+  "failOn": "high",
+  "disabledRules": ["POLICY_PERMISSIVE"],
+  "exclude": ["fixtures/", "legacy/migrations/"],
+  "baseline": ".supa-scan-baseline.json"
+}
+```
+
+- `exclude` entries are root-relative path prefixes — excluded input is never
+  read and never counts as a skip.
+- `disabledRules` accepts any rule id **except `PARSE_FAILED`** (the
+  fail-closed signal can't be switched off).
+- **Baselines** accept known findings so CI gates on *new* issues only.
+  `--update-baseline <file>` merges the current findings' fingerprints
+  (line-independent, the same identity SARIF `partialFingerprints` uses) into a
+  JSON baseline; `--baseline <file>` or the config `baseline` field suppresses
+  matches. Suppressed findings are still reported — under `suppressed` in JSON,
+  with SARIF `suppressions` (`external` for baseline, `inSource` for inline) —
+  but never affect the exit code.
+- **Inline ignores** live in the scanned files themselves, on the finding's
+  line or the line above it:
+
+  ```sql
+  -- supa-scan: ignore POLICY_PERMISSIVE
+  ```
+
+  `//`, `#`, and `/* ... */` comment styles work too, rule lists are
+  comma-separated, and `all` suppresses every rule on that line.
 
 Exit codes: **0** clean (no finding at or above `--fail-on`), **1** one or more
 findings at or above the gate, **2** usage error, tool error, **or an incomplete
