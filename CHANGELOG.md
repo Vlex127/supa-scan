@@ -21,27 +21,10 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
-- **`POLICY_USER_METADATA`** (high) — flags policies whose `USING`/`WITH CHECK`
-  reads `user_metadata`, `raw_user_meta_data`, or `raw_user_metadata`, claims the
-  signed-in user can rewrite via `supabase.auth.updateUser()`. `app_metadata`
-  (server-writable only) is not flagged. *New rule — may add findings.*
-- **`SECDEF_NO_AUTH_CHECK`** (high) — flags `SECURITY DEFINER` functions that are
-  executable via `/rpc` (Postgres grants `EXECUTE` to `PUBLIC` by default, which
-  `anon`/`authenticated` inherit) and never verify the caller. Trigger functions
-  are excluded; `REVOKE EXECUTE ... FROM PUBLIC` closes the finding, including
-  across `CREATE OR REPLACE` (Postgres preserves the ACL). *New rule — may add
-  findings.*
-- SARIF results now carry `partialFingerprints` (`supa-scan/v1`), so GitHub code
-  scanning deduplicates alerts across line shifts instead of re-opening them.
-- `package.json` publish metadata (`engines`, `bin`, `files`, `repository`,
-  keywords); package stays `private` — distribution is the composite Action and
-  the GitHub Pages web UI, not npm.
-- Release pipeline: `.github/workflows/release.yml` creates a GitHub Release on
-  semver tags and moves the major Action tag (`v1`); CI now runs a Node 20/22
-  matrix, coverage, actionlint, and a composite Action self-test against
-  `fixtures/insecure`.
 - **`.supa-scan.json` config file** at the scan root: `failOn`,
   `disabledRules` (any rule except `PARSE_FAILED`), `exclude` (root-relative
   path prefixes, pruned before reading — never counted as skips), and
@@ -63,15 +46,23 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   `sql` snippets are scanned as a synthetic migration so schema rules apply.
   Returns a `clean | findings | incomplete` verdict plus the full JSON report
   as `structuredContent`.
+- **Golden corpus** (`corpus/` + `scripts/corpus.mjs`): seven real OSS Supabase
+  projects pinned by SHA with expected-findings snapshots, completeness flags,
+  and parse-failure counts. Manual network check, not CI.
+- **Parity matrix** (`docs/PARITY.md`): every rule mapped to its splinter lint /
+  Security Advisor equivalent, uncovered advisor lints with feasibility notes,
+  and documented divergences.
+- **`RLS_ENABLED_NO_POLICY`** (info) — flags tables with RLS enabled but zero
+  policies (advisor `0008_rls_enabled_no_policy`): unreachable via the API,
+  usually a forgotten `CREATE POLICY`. Fires on deliberate lockdown patterns
+  too — informational by design. *New rule — may add findings.*
+- **`EXTENSION_IN_PUBLIC`** (medium) — flags extensions resolved to the `public`
+  schema (advisor `0014_extension_in_public`), explicitly or by session
+  default. `ALTER EXTENSION ... SET SCHEMA` and `DROP EXTENSION` are tracked
+  through migration replay. *New rule — may add findings.*
 
 ### Fixed
 
-- Schema state is now built **only** from schema-defining SQL: files under
-  `supabase/migrations/**` or a top-level `migrations/` directory. Previously
-  every `.sql` file was replayed, so `supabase/seed.sql`, dumps, and ad-hoc
-  scripts could pollute schema state or fail the whole scan with `PARSE_FAILED`.
-  Non-migration SQL is still collected as scannable input (skips still mark the
-  scan incomplete) but is never parsed.
 - Pasted-SQL scans (web UI and the MCP `sql` tool) previously used a synthetic
   `input.sql` path that the schema builder never parses — every pasted scan
   reported a vacuous clean result. Pasted SQL is now named like a migration
@@ -88,17 +79,42 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   meant to be committed) and `sb_publishable_*` keys. Found via the golden
   corpus — two real projects had anon keys flagged. `authenticated`-role JWTs
   and all other secret-shaped assignments still fire.
-- **Golden corpus** (`corpus/` + `scripts/corpus.mjs`): seven real OSS Supabase
-  projects pinned by SHA with expected-findings snapshots, completeness flags,
-  and parse-failure counts. Manual network check, not CI.
-- **Parity matrix** (`docs/PARITY.md`): every rule mapped to its splinter lint /
-  Security Advisor equivalent, uncovered advisor lints with feasibility notes,
-  and documented divergences.
-- **`RLS_ENABLED_NO_POLICY`** (info) — flags tables with RLS enabled but zero
-  policies (advisor `0008_rls_enabled_no_policy`): unreachable via the API,
-  usually a forgotten `CREATE POLICY`. Fires on deliberate lockdown patterns
-  too — informational by design. *New rule — may add findings.*
-- **`EXTENSION_IN_PUBLIC`** (medium) — flags extensions resolved to the `public`
-  schema (advisor `0014_extension_in_public`), explicitly or by session
-  default. `ALTER EXTENSION ... SET SCHEMA` and `DROP EXTENSION` are tracked
-  through migration replay. *New rule — may add findings.*
+
+## [0.1.0] - 2026-12-18
+
+First tagged release: scanner engine + CLI, composite GitHub Action, client-side
+web UI on GitHub Pages, and the release pipeline.
+
+### Added
+
+- **`POLICY_USER_METADATA`** (high) — flags policies whose `USING`/`WITH CHECK`
+  reads `user_metadata`, `raw_user_meta_data`, or `raw_user_metadata`, claims the
+  signed-in user can rewrite via `supabase.auth.updateUser()`. `app_metadata`
+  (server-writable only) is not flagged. *New rule — may add findings.*
+- **`SECDEF_NO_AUTH_CHECK`** (high) — flags `SECURITY DEFINER` functions that are
+  executable via `/rpc` (Postgres grants `EXECUTE` to `PUBLIC` by default, which
+  `anon`/`authenticated` inherit) and never verify the caller. Trigger functions
+  are excluded; `REVOKE EXECUTE ... FROM PUBLIC` closes the finding, including
+  across `CREATE OR REPLACE` (Postgres preserves the ACL). *New rule — may add
+  findings.*
+- Client-side **web UI** (GitHub Pages): the same engine and WASM parser run
+  entirely in the browser — paste SQL or pick/drag a folder, export JSON/SARIF/
+  Markdown. No upload, no server, strict CSP.
+- SARIF results carry `partialFingerprints` (`supa-scan/v1`), so GitHub code
+  scanning deduplicates alerts across line shifts instead of re-opening them.
+- `package.json` publish metadata (`engines`, `bin`, `files`, `repository`,
+  keywords); package stays `private` — distribution is the composite Action and
+  the GitHub Pages web UI, not npm.
+- Release pipeline: `.github/workflows/release.yml` creates a GitHub Release on
+  semver tags and moves the major Action tag (`v1`); CI runs lint, typecheck,
+  tests with coverage, actionlint, a composite Action self-test against
+  `fixtures/insecure`, and a Node 20 smoke test of the built CLI.
+
+### Fixed
+
+- Schema state is built **only** from schema-defining SQL: files under
+  `supabase/migrations/**` or a top-level `migrations/` directory. Previously
+  every `.sql` file was replayed, so `supabase/seed.sql`, dumps, and ad-hoc
+  scripts could pollute schema state or fail the whole scan with `PARSE_FAILED`.
+  Non-migration SQL is still collected as scannable input (skips still mark the
+  scan incomplete) but is never parsed.
