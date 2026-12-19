@@ -1,6 +1,6 @@
 {
   "name": "supa-scan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Pre-deploy static security scanner for Supabase projects: RLS, policies, SECURITY DEFINER functions, and committed secrets — in CI, as a GitHub Action, or fully client-side in the browser.",
   "keywords": [

@@ -21,6 +21,20 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- **Web UI redesign**: shadcn-style neutral theme (zinc CSS-variable tokens,
+  light/dark), Geist fonts, card/badge/button primitives, hero section with
+  CTAs, sticky header. Presentation only — scan logic, worker, CSP, and report
+  handling unchanged.
+
+### Fixed
+
+- Upgraded Next.js 16.4.2 → 16.5.3 for a published security advisory flagged by
+  the build-time version check. Same-major; no codemods.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
