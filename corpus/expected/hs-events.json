@@ -151,12 +151,6 @@
       "severity": "info",
       "file": "supabase/migrations/20261207180000_buy_ins.sql",
       "object": "game_buyins"
-    },
-    {
-      "ruleId": "SECRET_COMMITTED",
-      "severity": "high",
-      "file": "web/.env.production",
-      "object": "VITE_SUPABASE_ANON_KEY"
     }
   ]
 }

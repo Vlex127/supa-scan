@@ -74,18 +74,21 @@ export function payloadRole(payload: Record<string, unknown> | null): string | n
   return typeof role === "string" ? role : null;
 }
 
-// Find JWT-shaped literals in a line whose decoded payload asserts role service_role.
-// The token is returned only so its LENGTH can be reported; it is never shown. The
-// per-segment `{4,}` keeps the pattern from matching trivial dotted strings (domain
-// names, version numbers) that could never be a real three-part token, and a match
-// that will not decode to a service_role payload is dropped — so the decode check,
-// not the regex, is the real gate. Linear, no nested quantifiers.
+// The per-segment `{4,}` keeps the pattern from matching trivial dotted strings
+// (domain names, version numbers) that could never be a real three-part token.
+// Linear, no nested quantifiers.
+const JWT_LITERAL_RE = /(?:[A-Za-z0-9_-]{4,}\.){2}[A-Za-z0-9_-]{4,}/g;
+
+// All JWT-shaped literals in the text, undecoded — callers decode what they need.
+export function findJwtLiterals(text: string): string[] {
+  return [...text.matchAll(JWT_LITERAL_RE)].map((m) => m[0]);
+}
+
 export function findServiceRoleJwtLiterals(text: string): string[] {
-  const pattern = /(?:[A-Za-z0-9_-]{4,}\.){2}[A-Za-z0-9_-]{4,}/g;
   const out: string[] = [];
-  for (const match of text.matchAll(pattern)) {
-    const decoded = decodeJwt(match[0]);
-    if (decoded !== null && isServiceRolePayload(decoded.payload)) out.push(match[0]);
+  for (const token of findJwtLiterals(text)) {
+    const decoded = decodeJwt(token);
+    if (decoded !== null && isServiceRolePayload(decoded.payload)) out.push(token);
   }
   return out;
 }

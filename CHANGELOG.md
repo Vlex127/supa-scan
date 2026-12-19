@@ -83,6 +83,11 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   binary — generated Supabase type files are sometimes UTF-16, and dropping
   them marked scans incomplete. UTF-16 without a BOM still drops (indistinguishable
   from a real binary blob). Applies to CLI and web collectors.
+- `SECRET_COMMITTED` no longer flags **public-by-design** credentials in `.env`
+  files: JWTs whose payload asserts `role: "anon"` (the public logged-out key,
+  meant to be committed) and `sb_publishable_*` keys. Found via the golden
+  corpus — two real projects had anon keys flagged. `authenticated`-role JWTs
+  and all other secret-shaped assignments still fire.
 - **Golden corpus** (`corpus/` + `scripts/corpus.mjs`): seven real OSS Supabase
   projects pinned by SHA with expected-findings snapshots, completeness flags,
   and parse-failure counts. Manual network check, not CI.

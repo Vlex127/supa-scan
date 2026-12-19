@@ -30,12 +30,6 @@
       "ruleId": "SECRET_COMMITTED",
       "severity": "high",
       "file": ".env.local.example",
-      "object": "NEXT_PUBLIC_SUPABASE_ANON_KEY"
-    },
-    {
-      "ruleId": "SECRET_COMMITTED",
-      "severity": "high",
-      "file": ".env.local.example",
       "object": "STRIPE_SECRET_KEY"
     }
   ]

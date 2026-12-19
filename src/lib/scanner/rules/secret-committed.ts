@@ -1,7 +1,7 @@
 import type { Finding, ScannedFile, TextRule } from "../types";
 import { isSourceFile, isEnvFile, isEnvLike } from "../scope";
 import { scanChunks, clipName, describeLength } from "../masking";
-import { findServiceRoleJwtLiterals } from "../jwt";
+import { decodeJwt, findJwtLiterals, findServiceRoleJwtLiterals, payloadRole } from "../jwt";
 
 // A narrow, Supabase-specific committed-secret check. General secret scanning is
 // gitleaks' job; this rule exists because a Supabase scanner should catch Supabase's
@@ -45,6 +45,25 @@ function valueLooksPresent(value: string): boolean {
   }
   if (v === "") return false;
   return v.length >= 6;
+}
+
+// Some assigned values are credentials BY DESIGN, not leaks: the anon key is the
+// public, logged-out role meant to ship in every client bundle, and sb_publishable_*
+// is Supabase's publishable-key format. A JWT whose payload asserts role "anon" (or
+// an undecodable/non-JWT value that merely looks key-shaped) is exempt — everything
+// else with a secret-shaped name and a real value still fires.
+function valueIsPublicByDesign(rawValue: string): boolean {
+  let v = rawValue.trim();
+  const quote = v[0];
+  if ((quote === '"' || quote === "'") && v.length >= 2 && v.endsWith(quote)) {
+    v = v.slice(1, -1).trim();
+  }
+  if (v.startsWith("sb_publishable_")) return true;
+  for (const literal of findJwtLiterals(v)) {
+    const decoded = decodeJwt(literal);
+    if (decoded !== null && payloadRole(decoded.payload) === "anon") return true;
+  }
+  return false;
 }
 
 function pushSecret(
@@ -125,7 +144,12 @@ export const secretCommitted: TextRule = (files: ScannedFile[]): Finding[] => {
         // in templates (placeholders would be noise) and when a stronger format match
         // already reported this exact line.
         const assign = text.match(ENV_ASSIGN_RE);
-        if (assign !== null && looksLikeSecretName(assign[1]) && valueLooksPresent(assign[2])) {
+        if (
+          assign !== null &&
+          looksLikeSecretName(assign[1]) &&
+          valueLooksPresent(assign[2]) &&
+          !valueIsPublicByDesign(assign[2])
+        ) {
           pushSecret(
             findings,
             file,

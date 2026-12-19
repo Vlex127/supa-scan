@@ -156,6 +156,19 @@ describe("SECRET_COMMITTED", () => {
     expect(haystack(one[0])).not.toContain("abcdef123456");
   });
 
+  it("does not flag public-by-design credentials: anon JWTs and publishable keys", () => {
+    const env = (text: string) => secretCommitted([src(".env", text)]);
+    // The anon key is the public logged-out role — meant to be committed.
+    expect(env(`NEXT_PUBLIC_SUPABASE_ANON_KEY=${anonJwt()}\n`)).toHaveLength(0);
+    expect(env(`SUPABASE_ANON_KEY="${anonJwt()}"\n`)).toHaveLength(0);
+    // sb_publishable_* is the publishable-key format — public by design.
+    expect(env(`SUPABASE_PUBLISHABLE_KEY=${supabasePublishableKey()}\n`)).toHaveLength(0);
+    // An authenticated-role JWT is a user credential, not the public key — fires.
+    expect(env(`USER_TOKEN=${authenticatedJwt()}\n`)).toHaveLength(1);
+    // A non-JWT value on a secret-shaped name still fires.
+    expect(env(`API_KEY=abcdef123456\n`)).toHaveLength(1);
+  });
+
   it("reports one finding per line when a format match already covered a secret name", () => {
     // SUPABASE_SECRET_KEY is a secret name AND holds an sb_secret_ value; the value
     // match owns the line so the generic name rule does not double-report it.
