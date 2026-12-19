@@ -143,7 +143,9 @@ export default function ScanPage() {
   }, []);
 
   const scanPastedSql = useCallback(() => {
-    submitFiles([{ path: "input.sql", content: sql }]);
+    // Named like a migration so the engine parses it and builds schema state —
+    // a bare input.sql is never parsed and would report a vacuous clean scan.
+    submitFiles([{ path: "supabase/migrations/0000_pasted.sql", content: sql }]);
   }, [sql, submitFiles]);
 
   // Collect scannable files client-side (scope + caps, reading nothing it would

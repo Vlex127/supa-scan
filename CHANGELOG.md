@@ -57,6 +57,12 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   lists and `all` supported.
 - **`--format text`** human-readable report and **`--output <path>`** to write
   any format to a file.
+- **MCP server** (`supa-scan-mcp`, stdio): exposes a `supa_scan` tool so coding
+  agents and IDEs can scan a project (`path`) or raw SQL (`sql`) mid-session.
+  `path` scans reuse the exact CLI pipeline (config, baselines, inline ignores);
+  `sql` snippets are scanned as a synthetic migration so schema rules apply.
+  Returns a `clean | findings | incomplete` verdict plus the full JSON report
+  as `structuredContent`.
 
 ### Fixed
 
@@ -66,3 +72,7 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
   scripts could pollute schema state or fail the whole scan with `PARSE_FAILED`.
   Non-migration SQL is still collected as scannable input (skips still mark the
   scan incomplete) but is never parsed.
+- Pasted-SQL scans (web UI and the MCP `sql` tool) previously used a synthetic
+  `input.sql` path that the schema builder never parses — every pasted scan
+  reported a vacuous clean result. Pasted SQL is now named like a migration
+  (`supabase/migrations/0000_pasted.sql`) so it is parsed and schema rules run.

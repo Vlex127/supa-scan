@@ -193,6 +193,37 @@ gone.
 The static export is built and published by a SHA-pinned GitHub Actions workflow
 ([`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)).
 
+## MCP server
+
+`supa-scan-mcp` exposes the scanner to MCP clients (coding agents, IDEs) over
+stdio, so an agent can scan mid-session instead of waiting for CI. It is the
+same engine and the same rules — a `path` scan drives the real CLI pipeline, so
+`.supa-scan.json`, baselines, and inline ignores apply identically.
+
+```jsonc
+// e.g. .mcp.json / claude_desktop_config.json / your client's MCP config
+{
+  "mcpServers": {
+    "supa-scan": {
+      "command": "node",
+      "args": ["/path/to/supa-scan/dist/mcp/server.js"]
+    }
+  }
+}
+```
+
+One tool, `supa_scan`, with two mutually exclusive inputs:
+
+- **`path`** — scan a project directory. Full rule set; honors repo config.
+- **`sql`** — scan a raw SQL snippet. The snippet is treated as a migration, so
+  schema rules (RLS, policies, SECURITY DEFINER, views) apply to it directly.
+
+Optional `failOn` (`critical`…`info`) sets the severity floor for the verdict.
+Every call returns `structuredContent` with a `verdict`
+(`clean | findings | incomplete` — `incomplete` means the input could not be
+fully analyzed and must never be read as clean) plus the full JSON report, the
+same shape `supa-scan --format json` emits.
+
 ## Scope, secrets, and what "committed" means
 
 The scanner reports on **the files it is given**. It reads only the working
