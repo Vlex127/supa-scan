@@ -1,5 +1,5 @@
 name: "supa-scan"
-description: "Static security scan for Supabase projects: parse migrations with the real Postgres parser, run the fixed rule set, emit SARIF and upload it to GitHub code scanning."
+description: "Static security scan for Supabase projects: replay migrations into schema state, run the rule set, emit SARIF."
 author: "Vlex127"
 branding:
   icon: shield
