@@ -19,7 +19,7 @@
     "type": "git",
     "url": "git+https://github.com/Vlex127/supa-scan.git"
   },
-  "homepage": "https://vlex127.github.io/supa-scan/",
+  "homepage": "https://scan.vincentiwuno.me/",
   "bugs": "https://github.com/Vlex127/supa-scan/issues",
   "engines": {
     "node": ">=20"

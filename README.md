@@ -26,7 +26,7 @@ by this Action on every push, and its **Security → Code scanning** tab shows t
 alerts (a `critical` service-role key in a client bundle, through to the
 SQL-policy findings). A **client-side-only web UI** — the same engine in the browser,
 with nothing uploaded — is live at
-[`vlex127.github.io/supa-scan`](https://vlex127.github.io/supa-scan/); see
+[`vlex127.github.io/supa-scan`](https://scan.vincentiwuno.me/); see
 [Web UI](#web-ui).
 
 ## What it checks (v1)
@@ -122,7 +122,7 @@ Security → Code scanning tab is populated by this exact Action.
 ## Web UI
 
 A **client-side-only** web interface runs the same engine **entirely in your
-browser**: <https://vlex127.github.io/supa-scan/>.
+browser**: <https://scan.vincentiwuno.me/>.
 
 It reads your SQL/source files locally (paste, pick, or drag a folder), then parses
 and scans them with the **same WebAssembly PostgreSQL parser and the same rule code**
