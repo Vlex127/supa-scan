@@ -16,19 +16,19 @@ export const metadata: Metadata = {
 export default function RulesIndexPage() {
   const rules = documentedRuleIds().map((id) => RULE_METADATA[id]);
   return (
-    <div className="min-h-full">
-      <header className="border-b border-neutral-200 dark:border-neutral-800">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
-          <Link href="/" className="font-mono text-sm font-semibold tracking-tight hover:underline">
+    <div className="flex min-h-full flex-col">
+      <header className="border-b border-border">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-6">
+          <Link href="/" className="font-semibold tracking-tight hover:underline">
             supa-scan
           </Link>
-          <span className="text-sm text-neutral-500">Rules reference</span>
+          <span className="text-sm text-muted-foreground">Rules reference</span>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-10">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
         <section className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">What supa-scan checks</h1>
-          <p className="text-[15px] leading-7 text-neutral-600 dark:text-neutral-400">
+          <p className="text-[15px] leading-7 text-muted-foreground">
             These are the rules the scanner runs — the same definitions the CLI reports in
             its SARIF output. Each one describes what it detects, why it matters, and a
             concrete fix.
@@ -41,17 +41,17 @@ export default function RulesIndexPage() {
               <li key={rule.id}>
                 <Link
                   href={`/rules/${rule.id}`}
-                  className="block rounded-lg border border-neutral-200 p-4 outline-none transition-colors hover:border-neutral-300 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-800 dark:hover:border-neutral-700 dark:hover:bg-neutral-900"
+                  className="block rounded-xl border border-border bg-card p-4 shadow-sm outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${style.chip}`}>
                       <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
                       {style.label}
                     </span>
-                    <span className="font-mono text-xs text-neutral-500">{rule.id}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{rule.id}</span>
                   </div>
                   <h2 className="mt-2 text-base font-semibold">{rule.name}</h2>
-                  <p className="mt-1 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
                     {rule.shortDescription}
                   </p>
                 </Link>
@@ -60,7 +60,7 @@ export default function RulesIndexPage() {
           })}
         </ul>
         <p className="text-sm">
-          <Link href="/" className="text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400">
+          <Link href="/" className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
             ← Back to the scanner
           </Link>
         </p>

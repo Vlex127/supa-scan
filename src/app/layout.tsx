@@ -1,5 +1,16 @@
 import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
 
 // CSP for a client-only static export. Applied only in production.
 //
@@ -42,13 +53,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className={`h-full antialiased ${geistSans.variable} ${geistMono.variable}`}>
       <head>
         {process.env.NODE_ENV === "production" ? (
           <meta httpEquiv="Content-Security-Policy" content={CSP} />
         ) : null}
       </head>
-      <body className="flex min-h-full flex-col bg-white text-neutral-900 dark:bg-black dark:text-neutral-100">
+      <body className="flex min-h-full flex-col bg-background text-foreground">
         {children}
       </body>
     </html>

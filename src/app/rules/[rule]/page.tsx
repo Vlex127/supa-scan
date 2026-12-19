@@ -64,12 +64,12 @@ export default async function RuleDetailPage({
 
   return (
     <div className="min-h-full">
-      <header className="border-b border-neutral-200 dark:border-neutral-800">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
-          <Link href="/" className="font-mono text-sm font-semibold tracking-tight hover:underline">
+      <header className="border-b border-border">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-6">
+          <Link href="/" className="font-semibold tracking-tight hover:underline">
             supa-scan
           </Link>
-          <Link href="/rules" className="text-sm text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400">
+          <Link href="/rules" className="text-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
             All rules
           </Link>
         </div>
@@ -81,25 +81,25 @@ export default async function RuleDetailPage({
               <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
               {style.label}
             </span>
-            <span className="font-mono text-xs text-neutral-500">{descriptor.id}</span>
+            <span className="font-mono text-xs text-muted-foreground">{descriptor.id}</span>
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">{descriptor.name}</h1>
         </section>
 
         <Block title="What it detects">
-          <p className="text-[15px] leading-7 text-neutral-700 dark:text-neutral-300">
+          <p className="text-[15px] leading-7 text-foreground/80">
             {descriptor.shortDescription}
           </p>
         </Block>
 
         <Block title="Why it matters">
-          <p className="text-[15px] leading-7 text-neutral-700 dark:text-neutral-300">
+          <p className="text-[15px] leading-7 text-foreground/80">
             {descriptor.fullDescription}
           </p>
         </Block>
 
         <Block title="How to fix it">
-          <p className="text-[15px] leading-7 text-neutral-700 dark:text-neutral-300">
+          <p className="text-[15px] leading-7 text-foreground/80">
             {remediation}
           </p>
         </Block>
@@ -115,13 +115,13 @@ export default async function RuleDetailPage({
         <div className="flex flex-wrap gap-4 pt-2">
           <Link
             href="/"
-            className="text-sm text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+            className="text-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             Scan your own SQL
           </Link>
           <Link
             href="/rules"
-            className="text-sm text-neutral-500 outline-none hover:text-neutral-800 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-neutral-200"
+            className="text-sm text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             ← All rules
           </Link>
@@ -134,7 +134,7 @@ export default async function RuleDetailPage({
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">{title}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -148,7 +148,7 @@ function Code({ code, tone }: { code: string; tone: "insecure" | "secure" }) {
       ? "border-red-200 dark:border-red-900"
       : "border-emerald-200 dark:border-emerald-900";
   return (
-    <pre className={`overflow-x-auto rounded-lg border ${border} bg-neutral-50 p-3 font-mono text-xs leading-5 text-neutral-800 dark:bg-neutral-900 dark:text-neutral-200`}>
+    <pre className={`overflow-x-auto rounded-lg border ${border} bg-muted p-3 font-mono text-xs leading-5 text-foreground/80`}>
       <code>{code}</code>
     </pre>
   );

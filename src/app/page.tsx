@@ -204,82 +204,140 @@ export default function ScanPage() {
   }, []);
 
   return (
-    <div className="min-h-full">
+    <div className="flex min-h-full flex-col">
       <Header />
-      <div className="mx-auto grid w-full max-w-5xl gap-8 px-6 py-10 lg:grid-cols-[1.3fr_1fr]">
-        <div className="flex flex-col gap-6">
-          <Intro />
-          <ModeTabs mode={mode} onChange={switchMode} />
-          {mode === "scan" ? (
-            <ScanCard
-              sql={sql}
-              setSql={setSql}
-              onScanSql={scanPastedSql}
-              onPickFiles={(list) => {
-                if (list) void scanFiles(toBrowserFiles(Array.from(list)));
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                void filesFromDataTransfer(event.dataTransfer)
-                  .then(scanFiles)
-                  .catch(() => setError("Could not read the dropped files."));
-              }}
-              busy={scanning}
-              status={status}
-              sqlDisabled={scanning || sql.trim() === ""}
-            />
-          ) : (
-            <ReportCard onOpen={openReport} />
-          )}
-          <ReportPanel view={view} error={error} scannedFiles={scannedFiles} filter={filter} setFilter={setFilter} />
-          {view && <ExportBar view={view} report={report} />}
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-6 pb-16 pt-12">
+        <Hero />
+        <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+          <div className="flex flex-col gap-6">
+            <ModeTabs mode={mode} onChange={switchMode} />
+            {mode === "scan" ? (
+              <ScanCard
+                sql={sql}
+                setSql={setSql}
+                onScanSql={scanPastedSql}
+                onPickFiles={(list) => {
+                  if (list) void scanFiles(toBrowserFiles(Array.from(list)));
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  void filesFromDataTransfer(event.dataTransfer)
+                    .then(scanFiles)
+                    .catch(() => setError("Could not read the dropped files."));
+                }}
+                busy={scanning}
+                status={status}
+                sqlDisabled={scanning || sql.trim() === ""}
+              />
+            ) : (
+              <ReportCard onOpen={openReport} />
+            )}
+            <ReportPanel view={view} error={error} scannedFiles={scannedFiles} filter={filter} setFilter={setFilter} />
+            {view && <ExportBar view={view} report={report} />}
+          </div>
+          <aside className="flex flex-col gap-4">
+            <PrivacyNote mode={mode} />
+            <WhatItChecks />
+            <Limitations />
+          </aside>
         </div>
-        <aside className="flex flex-col gap-8">
-          <PrivacyNote mode={mode} />
-          <WhatItChecks />
-          <Limitations />
-        </aside>
-      </div>
+      </main>
       <SiteFooter />
     </div>
   );
 }
 
+function ShieldIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+function GithubIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.34.95.11-.74.4-1.25.72-1.53-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.05.78 2.13v3.16c0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+    </svg>
+  );
+}
+
 function Header() {
   return (
-    <header className="border-b border-neutral-200 dark:border-neutral-800">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-        <span className="font-mono text-sm font-semibold tracking-tight">supa-scan</span>
-        <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-          runs in your browser
-        </span>
+    <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+          <ShieldIcon className="h-5 w-5" />
+          supa-scan
+        </Link>
+        <nav className="flex items-center gap-1">
+          <Badge>Runs in your browser</Badge>
+          <a
+            href="https://github.com/Vlex127/supa-scan"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <GithubIcon className="h-4 w-4" />
+            GitHub
+          </a>
+        </nav>
       </div>
     </header>
   );
 }
 
-function Intro() {
+function Badge({ children }: { children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Static security checks for Supabase projects
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+      {children}
+    </span>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="flex flex-col items-start gap-5">
+      <Badge>Static security scanner for Supabase</Badge>
+      <h1 className="max-w-2xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+        Find Supabase security misconfigurations before they ship.
       </h1>
-      <p className="text-[15px] leading-7 text-neutral-600 dark:text-neutral-400">
-        Paste your migrations and SQL, or open a report the CLI produced. supa-scan parses
-        SQL with the real PostgreSQL parser, replays migrations in order to build the final
-        schema state, and checks a fixed set of rules — missing row-level security,
-        permissive policies, views that bypass RLS,{" "}
-        <code className="font-mono text-[0.9em]">SECURITY DEFINER</code> functions, and
-        leaked <code className="font-mono text-[0.9em]">service_role</code> keys. It is the
-        same engine behind the CLI and the GitHub Action. Nothing is uploaded.
+      <p className="max-w-2xl text-base leading-7 text-muted-foreground">
+        supa-scan parses your SQL with the real PostgreSQL parser, replays migrations in
+        order to build the final schema state, and checks a fixed set of rules — missing
+        row-level security, permissive policies, views that bypass RLS,{" "}
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">SECURITY DEFINER</code>{" "}
+        functions, and leaked{" "}
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">service_role</code>{" "}
+        keys. Same engine as the CLI, the GitHub Action, and the MCP server. Nothing is uploaded.
       </p>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href="#scanner"
+          className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          Scan now
+        </a>
+        <Link
+          href="/rules"
+          className="inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium transition-colors hover:bg-accent"
+        >
+          Rules reference
+        </Link>
+      </div>
     </section>
   );
 }
 
 function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (next: Mode) => void }) {
   return (
-    <div role="tablist" aria-label="Input mode" className="inline-flex w-fit rounded-lg border border-neutral-200 p-1 dark:border-neutral-800">
+    <div
+      role="tablist"
+      aria-label="Input mode"
+      className="inline-flex w-fit items-center rounded-lg border border-border bg-muted p-1"
+    >
       {(["scan", "report"] as const).map((value) => (
         <button
           key={value}
@@ -287,10 +345,10 @@ function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (next: Mode) => vo
           type="button"
           aria-selected={mode === value}
           onClick={() => onChange(value)}
-          className={`rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+          className={`rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
             mode === value
-              ? "bg-indigo-600 text-white"
-              : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           {value === "scan" ? "Scan in browser" : "Open a report"}
@@ -302,9 +360,12 @@ function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (next: Mode) => vo
 
 function PrivacyNote({ mode }: { mode: Mode }) {
   return (
-    <section className="rounded-lg border border-neutral-200 p-4 text-sm dark:border-neutral-800">
-      <h2 className="font-semibold">Your code never leaves your browser</h2>
-      <p className="mt-1 leading-6 text-neutral-600 dark:text-neutral-400">
+    <section className="rounded-xl border border-border bg-card p-5 text-sm shadow-sm">
+      <div className="flex items-center gap-2">
+        <ShieldIcon className="h-4 w-4 text-muted-foreground" />
+        <h2 className="font-semibold">Your code never leaves your browser</h2>
+      </div>
+      <p className="mt-2 leading-6 text-muted-foreground">
         {mode === "scan" ? (
           <>
             The scan runs in a Web Worker against a copy of the parser compiled to
@@ -317,13 +378,11 @@ function PrivacyNote({ mode }: { mode: Mode }) {
           </>
         )}
       </p>
-      <p className="mt-2 leading-6 text-neutral-600 dark:text-neutral-400">
+      <p className="mt-2 leading-6 text-muted-foreground">
         Verify it: open DevTools → Network, clear it, then act. You will see the page&apos;s
         own files load once, and{" "}
-        <span className="font-medium text-neutral-800 dark:text-neutral-200">
-          nothing after that
-        </span>{" "}
-        — no request ever carries your SQL.
+        <span className="font-medium text-foreground">nothing after that</span> — no
+        request ever carries your SQL.
       </p>
     </section>
   );
@@ -332,6 +391,18 @@ function PrivacyNote({ mode }: { mode: Mode }) {
 const CAPS_NOTE = `Up to ${DEFAULT_CAPS.maxFiles.toLocaleString("en-US")} files · ${
   DEFAULT_CAPS.maxFileSizeBytes / 1024 / 1024
 } MiB each. node_modules, .git, .next, vendored and binary files are skipped.`;
+
+const inputClass =
+  "w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+const primaryButton =
+  "inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
+
+const outlineButton =
+  "inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
+
+const ghostButton =
+  "inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function ScanCard({
   sql,
@@ -355,8 +426,11 @@ function ScanCard({
   const folderRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-      <div className="flex flex-col gap-3">
+    <section
+      id="scanner"
+      className="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-border bg-card p-5 shadow-sm"
+    >
+      <div className="flex flex-col gap-2">
         <label htmlFor="sql" className="text-sm font-medium">
           Paste migrations / SQL
         </label>
@@ -366,62 +440,45 @@ function ScanCard({
           onChange={(event) => setSql(event.target.value)}
           spellCheck={false}
           rows={12}
-          className="w-full resize-y rounded-md border border-neutral-300 bg-white p-3 font-mono text-xs leading-5 text-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+          className={`${inputClass} resize-y font-mono text-xs leading-5`}
           placeholder="create table public.todos (…);"
         />
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onScanSql}
-            disabled={sqlDisabled}
-            className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-neutral-950"
-          >
+          <button type="button" onClick={onScanSql} disabled={sqlDisabled} className={primaryButton}>
             {busy && status === "Scanning…" ? "Scanning…" : "Scan SQL"}
           </button>
           <button
             type="button"
             onClick={() => setSql(SAMPLE_SQL)}
-            className="inline-flex h-10 items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
+            className={outlineButton}
           >
             Load a deliberately unsafe example
           </button>
           {sql !== "" && (
-            <button
-              type="button"
-              onClick={() => setSql("")}
-              className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-neutral-500 outline-none hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-neutral-200"
-            >
+            <button type="button" onClick={() => setSql("")} className={ghostButton}>
               Clear
             </button>
           )}
         </div>
       </div>
 
-      <div className="border-t border-neutral-200 pt-4 dark:border-neutral-800">
+      <div className="border-t border-border pt-5">
         <div
           onDragOver={(event) => event.preventDefault()}
           onDrop={onDrop}
-          className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-neutral-300 px-4 py-6 text-center dark:border-neutral-700"
+          className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-input px-4 py-8 text-center transition-colors hover:bg-accent/50"
         >
           <p className="text-sm font-medium">Drag a folder or files here</p>
-          <p className="text-xs leading-5 text-neutral-500">{CAPS_NOTE}</p>
+          <p className="text-xs leading-5 text-muted-foreground">{CAPS_NOTE}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => folderRef.current?.click()}
-              className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-950"
-            >
+            <button type="button" onClick={() => folderRef.current?.click()} className={primaryButton}>
               Choose a folder
             </button>
-            <button
-              type="button"
-              onClick={() => filesRef.current?.click()}
-              className="inline-flex h-10 items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
-            >
+            <button type="button" onClick={() => filesRef.current?.click()} className={outlineButton}>
               Choose files
             </button>
           </div>
-          {busy && <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{status}</p>}
+          {busy && <p className="text-xs font-medium text-foreground">{status}</p>}
           {/* Hidden, script-triggered pickers. webkitdirectory is set imperatively to
               sidestep a non-standard JSX attribute; the visible buttons above drive them. */}
           <input
@@ -454,15 +511,15 @@ function ScanCard({
 function ReportCard({ onOpen }: { onOpen: (file: File) => Promise<void> }) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+    <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 shadow-sm">
       <label htmlFor="report" className="text-sm font-medium">
         supa-scan report (.json or .sarif)
       </label>
-      <p className="text-xs leading-5 text-neutral-600 dark:text-neutral-400">
+      <p className="text-xs leading-5 text-muted-foreground">
         Produce one with the CLI:{" "}
-        <code className="font-mono text-[0.9em]">supa-scan --format json &gt; report.json</code>{" "}
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">supa-scan --format json &gt; report.json</code>{" "}
         or{" "}
-        <code className="font-mono text-[0.9em]">--format sarif</code>. Choose the file to
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">--format sarif</code>. Choose the file to
         view it here — it stays on your machine.
       </p>
       <input
@@ -470,17 +527,13 @@ function ReportCard({ onOpen }: { onOpen: (file: File) => Promise<void> }) {
         ref={inputRef}
         type="file"
         accept=".json,.sarif,application/json"
-        className="block w-full text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+        className="block w-full text-sm outline-none file:mr-3 file:h-9 file:rounded-md file:border file:border-input file:bg-background file:px-4 file:text-sm file:font-medium file:text-foreground hover:file:bg-accent"
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void onOpen(file);
         }}
       />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        className="inline-flex h-10 w-fit items-center rounded-md border border-neutral-300 px-4 text-sm font-medium outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
-      >
+      <button type="button" onClick={() => inputRef.current?.click()} className={`${outlineButton} w-fit`}>
         Choose a report
       </button>
     </section>
@@ -511,13 +564,13 @@ function ReportPanel({
   return (
     <section className="flex flex-col gap-4" aria-live="polite">
       {error && (
-        <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </p>
       )}
 
       {!view && !error && (
-        <p className="text-sm text-neutral-500">
+        <p className="text-sm text-muted-foreground">
           Results appear here. Nothing is sent anywhere.
         </p>
       )}
@@ -533,7 +586,7 @@ function ReportPanel({
                   : "The scan did not finish successfully. A clean result here does not mean a clean project."}
               </p>
               {view.notes.length > 0 && (
-                <ul className="flex flex-col gap-1 rounded-md border border-neutral-200 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                <ul className="flex flex-col gap-1 rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
                   {view.notes.map((note, i) => (
                     <li key={i} className="overflow-x-auto whitespace-pre-wrap break-words font-mono">
                       {note}
@@ -551,12 +604,12 @@ function ReportPanel({
                 : `${shown.length} of ${view.findings.length} finding${view.findings.length === 1 ? "" : "s"}`}
             </span>
             {scannedFiles !== null && (
-              <span className="text-sm text-neutral-500">
+              <span className="text-sm text-muted-foreground">
                 across {scannedFiles} scanned file{scannedFiles === 1 ? "" : "s"}
               </span>
             )}
             {view.source !== "scan" && (
-              <span className="text-sm text-neutral-500">loaded from report</span>
+              <span className="text-sm text-muted-foreground">loaded from report</span>
             )}
             {allSeverities.map(({ severity, n }) => (
               <span
@@ -574,16 +627,16 @@ function ReportPanel({
           )}
 
           {view.findings.length === 0 ? (
-            <p className="rounded-lg border border-neutral-200 p-3 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+            <p className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
               Nothing flagged. This reflects only the files in this result.
             </p>
           ) : byFile.length === 0 ? (
-            <p className="text-sm text-neutral-500">No findings match the current filters.</p>
+            <p className="text-sm text-muted-foreground">No findings match the current filters.</p>
           ) : (
             <div className="flex flex-col gap-5">
               {byFile.map(([file, findings]) => (
                 <div key={file} className="flex flex-col gap-2">
-                  <h3 className="overflow-x-auto whitespace-nowrap font-mono text-xs text-neutral-500">
+                  <h3 className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
                     {file}
                   </h3>
                   {findings.map((finding, index) => (
@@ -595,7 +648,7 @@ function ReportPanel({
           )}
 
           {view.parseFailures.length > 0 && (
-            <ul className="flex flex-col gap-1 border-t border-neutral-200 pt-3 text-xs text-neutral-500 dark:border-neutral-800">
+            <ul className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
               {view.parseFailures.map((failure, index) => (
                 <li key={index} className="overflow-x-auto whitespace-nowrap font-mono">
                   could not parse {failure.file}:{failure.line} ({failure.category})
@@ -617,7 +670,7 @@ function ExportBar({ view, report }: { view: ReportView; report: ScanReport | nu
   const save = (text: string, ext: "json" | "sarif" | "md", mime: string) =>
     downloadText(reportFilename(ext), text, mime);
   return (
-    <section className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+    <section className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-4 shadow-sm">
       <span className="text-sm font-medium">Download report</span>
       {report ? (
         <>
@@ -625,7 +678,7 @@ function ExportBar({ view, report }: { view: ReportView; report: ScanReport | nu
           <ExportButton onClick={() => save(toSarif(report), "sarif", "application/json")}>SARIF</ExportButton>
         </>
       ) : (
-        <span className="text-xs text-neutral-500" title="This report was loaded from a file you already have; JSON/SARIF download applies to a browser scan.">
+        <span className="text-xs text-muted-foreground" title="This report was loaded from a file you already have; JSON/SARIF download applies to a browser scan.">
           JSON/SARIF are for browser scans
         </span>
       )}
@@ -636,11 +689,7 @@ function ExportBar({ view, report }: { view: ReportView; report: ScanReport | nu
 
 function ExportButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex h-9 items-center rounded-md border border-neutral-300 px-3 text-sm font-medium outline-none transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:hover:bg-neutral-900"
-    >
+    <button type="button" onClick={onClick} className={outlineButton}>
       {children}
     </button>
   );
@@ -673,14 +722,14 @@ function FilterBar({
     });
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
       <input
         type="search"
         value={filter.query}
         onChange={(event) => setFilter({ ...filter, query: event.target.value })}
         placeholder="Filter by file path…"
         aria-label="Filter findings by file path"
-        className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-900"
+        className={inputClass}
       />
       <div className="flex flex-wrap gap-1.5">
         {severities.map((severity) => (
@@ -707,7 +756,7 @@ function FilterBar({
         <button
           type="button"
           onClick={() => setFilter(EMPTY_FILTER)}
-          className="w-fit text-xs font-medium text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Clear filters
         </button>
@@ -730,10 +779,10 @@ function Toggle({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+      className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
         active
-          ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
-          : "border-neutral-300 text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-900"
+          ? "border-foreground/20 bg-accent text-foreground"
+          : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
       }`}
     >
       {children}
@@ -744,23 +793,23 @@ function Toggle({
 function FindingRow({ finding }: { finding: ViewFinding }) {
   const style = SEVERITY_STYLE[finding.severity];
   return (
-    <article className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+    <article className="rounded-xl border border-border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${style.chip}`}>
           <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
           {style.label}
         </span>
         <span className="font-mono text-xs">{finding.ruleId}</span>
-        {finding.object && <span className="font-mono text-xs text-neutral-500">{finding.object}</span>}
-        <span className="ml-auto font-mono text-xs text-neutral-500">line {finding.line}</span>
+        {finding.object && <span className="font-mono text-xs text-muted-foreground">{finding.object}</span>}
+        <span className="ml-auto font-mono text-xs text-muted-foreground">line {finding.line}</span>
       </div>
       {finding.evidence && (
-        <p className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded bg-neutral-50 p-2 font-mono text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
+        <p className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-mono text-xs text-foreground/80">
           {finding.evidence}
         </p>
       )}
       {finding.remediation && (
-        <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
           {finding.remediation}
         </p>
       )}
@@ -772,12 +821,12 @@ function WhatItChecks() {
   const rules = useMemo(() => implementedRuleIds().map((id) => RULE_METADATA[id]), []);
   const documented = useMemo(() => new Set<string>(documentedRuleIds()), []);
   return (
-    <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+    <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold">What it checks</h2>
         <Link
           href="/rules"
-          className="text-xs font-medium text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          className="text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Full reference →
         </Link>
@@ -797,7 +846,7 @@ function WhatItChecks() {
                 {documented.has(rule.id) ? (
                   <Link
                     href={`/rules/${rule.id}`}
-                    className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {named}
                   </Link>
@@ -805,7 +854,7 @@ function WhatItChecks() {
                   named
                 )}
               </div>
-              <p className="mt-0.5 pl-4 text-xs leading-5 text-neutral-600 dark:text-neutral-400">
+              <p className="mt-0.5 pl-4 text-xs leading-5 text-muted-foreground">
                 {rule.shortDescription}
               </p>
             </li>
@@ -818,9 +867,9 @@ function WhatItChecks() {
 
 function Limitations() {
   return (
-    <section className="rounded-lg border border-neutral-200 p-4 text-xs leading-6 dark:border-neutral-800">
+    <section className="rounded-xl border border-border bg-card p-5 text-xs leading-6 shadow-sm">
       <h2 className="text-sm font-semibold">Limits</h2>
-      <p className="mt-2 text-neutral-600 dark:text-neutral-400">
+      <p className="mt-2 text-muted-foreground">
         This is static analysis of the SQL and source you paste in. It only sees schema
         from migration/declarative files — changes made in the Supabase dashboard or
         out-of-band are invisible. It complements, not replaces, Supabase&apos;s live
@@ -832,24 +881,24 @@ function Limitations() {
 
 function SiteFooter() {
   return (
-    <footer className="border-t border-neutral-200 dark:border-neutral-800">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-sm text-neutral-500">
+    <footer className="border-t border-border">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-sm text-muted-foreground">
         <a
-          className="text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           href="https://github.com/Vlex127/supa-scan"
           rel="noreferrer"
         >
           Repository
         </a>
         <a
-          className="text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           href="https://github.com/Vlex127/supa-scan-demo"
           rel="noreferrer"
         >
           Insecure demo target
         </a>
         <Link
-          className="text-indigo-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+          className="font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           href="/rules"
         >
           Rules reference
