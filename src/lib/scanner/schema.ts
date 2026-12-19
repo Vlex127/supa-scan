@@ -1,4 +1,5 @@
 import type {
+  ExtensionState,
   FunctionState,
   ParseErrorCategory,
   ParseFailure,
@@ -52,6 +53,7 @@ export async function buildSchema(
     functions: new Map(),
     policies: [],
     revokedPublicFunctions: new Set(),
+    extensions: [],
   };
   const parseFailures: ParseFailure[] = [];
 
@@ -88,6 +90,7 @@ export async function buildSchema(
       views: [...ctx.views.values()],
       functions: [...ctx.functions.values()],
       policies: ctx.policies,
+      extensions: ctx.extensions,
     },
     parseFailures,
   };
@@ -131,6 +134,7 @@ interface Ctx {
   views: Map<string, ViewState>;
   functions: Map<string, FunctionState>;
   policies: PolicyState[];
+  extensions: ExtensionState[];
   // Function identities (last name segment) whose EXECUTE was revoked from
   // PUBLIC. Tracked separately from FunctionState so a REVOKE that precedes a
   // CREATE, or a CREATE OR REPLACE (which keeps the existing ACL in Postgres),
@@ -280,6 +284,37 @@ function applyStatement(
       applyGrant(ctx, body);
       return;
     }
+    case "CreateExtensionStmt": {
+      const name = fieldString(body, "extname");
+      if (!name) return;
+      // No SCHEMA option means the session's current schema — `public` on a
+      // default Supabase project (a project-wide `SET search_path` could change
+      // that; we approximate with public, matching what the advisor lints).
+      let schema = "public";
+      for (const def of defElems(body.options)) {
+        if (fieldString(def, "defname") === "schema") {
+          schema = stringValue(fieldValue(def, "arg")) ?? schema;
+        }
+      }
+      ctx.extensions = ctx.extensions.filter((e) => e.name !== name);
+      ctx.extensions.push({
+        name,
+        schema: schema.toLowerCase(),
+        file: file.path,
+        line: lineFromOffset(file.content, fieldNumber(body, "location") ?? 0),
+      });
+      return;
+    }
+    case "AlterObjectSchemaStmt": {
+      if (fieldString(body, "objectType") !== "OBJECT_EXTENSION") return;
+      const object = unwrapNode(body.object);
+      const name = object?.kind === "String" ? fieldString(object.body, "sval") : undefined;
+      const newschema = fieldString(body, "newschema");
+      if (!name || !newschema) return;
+      const ext = ctx.extensions.find((e) => e.name === name);
+      if (ext) ext.schema = newschema.toLowerCase();
+      return;
+    }
     default:
       return;
   }
@@ -324,6 +359,16 @@ function applyGrant(ctx: Ctx, body: Record<string, unknown>): void {
 
 function applyDrop(ctx: Ctx, body: Record<string, unknown>): void {
   const removeType = fieldString(body, "removeType");
+  // DROP EXTENSION names are bare String nodes, not the List-of-String shape
+  // relation drops use — handle them before the generic path loop.
+  if (removeType === "OBJECT_EXTENSION") {
+    for (const object of fieldArray(body, "objects")) {
+      const node = unwrapNode(object);
+      const name = node?.kind === "String" ? fieldString(node.body, "sval") : undefined;
+      if (name) ctx.extensions = ctx.extensions.filter((e) => e.name !== name);
+    }
+    return;
+  }
   for (const object of fieldArray(body, "objects")) {
     const list = unwrapNode(object);
     if (!list || list.kind !== "List") continue;

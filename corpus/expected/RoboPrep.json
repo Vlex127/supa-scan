@@ -3,6 +3,54 @@
   "parseFailures": 0,
   "findings": [
     {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/0001_initial_schema.sql",
+      "object": "pgcrypto"
+    },
+    {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/0010_coding_search.sql",
+      "object": "pg_trgm"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0019_interview_drafts.sql",
+      "object": "public.interview_drafts"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0019_interview_drafts.sql",
+      "object": "public.interview_question_drafts"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0019_interview_drafts.sql",
+      "object": "public.interview_round_drafts"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0020_ingestion_jobs.sql",
+      "object": "public.ingestion_events"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0020_ingestion_jobs.sql",
+      "object": "public.ingestion_jobs"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0021_review_tasks.sql",
+      "object": "public.review_tasks"
+    },
+    {
       "ruleId": "VIEW_NO_SECURITY_INVOKER",
       "severity": "medium",
       "file": "supabase/migrations/0004_knowledge_search.sql",

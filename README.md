@@ -15,7 +15,7 @@ into a client bundle or a Supabase secret committed to the repo.
 ## Status
 
 Shipped and verified end to end: the scanner **engine** and **CLI** (an ordered
-schema-state builder from a real AST, nine rules — seven SQL, two source/env),
+schema-state builder from a real AST, eleven rules — nine SQL, two source/env),
 JSON and SARIF output, deterministic and hostile-input-safe file collection, CI
 exit codes, a **reusable composite GitHub Action** (`action.yml`), and the repo's
 own CI (lint · typecheck · test · a scan gate on the clean `fixtures/secure`).
@@ -40,13 +40,15 @@ with nothing uploaded — is live at
 | `VIEW_NO_SECURITY_INVOKER` | medium | A view created without `security_invoker` (runs as its owner, bypassing the base table's RLS). |
 | `SECDEF_NO_SEARCH_PATH` | high | A `SECURITY DEFINER` function without a fixed `search_path` (hijackable via a shadowing object). |
 | `SECDEF_NO_AUTH_CHECK` | high | A `SECURITY DEFINER` function in an exposed schema that is executable via `/rpc` (the Postgres default grants `EXECUTE` to `PUBLIC`, which `anon`/`authenticated` inherit) and never verifies the caller — no `auth.uid()`/`jwt()`/`role()`, `request.jwt`, `current_user`/`session_user`, or explicit guard. Trigger functions can't be called via RPC and are excluded; `REVOKE EXECUTE ... FROM PUBLIC` closes the finding. |
+| `RLS_ENABLED_NO_POLICY` | info | RLS is enabled but the table has zero policies — unreachable via the API (advisor `0008`). Usually a forgotten `CREATE POLICY`; also fires on deliberate lockdown patterns, so it is informational. |
+| `EXTENSION_IN_PUBLIC` | medium | An extension resolved to the `public` schema — explicitly or by default — exposing its objects through the API surface (advisor `0014`). `ALTER EXTENSION ... SET SCHEMA` and `DROP EXTENSION` are tracked through replay. |
 | `KEY_SERVICE_ROLE_CLIENT` | **critical** / high | A `service_role` credential in client-reachable code: a `NEXT_PUBLIC_*` name mentioning `SERVICE_ROLE`/`SECRET` (high), a service-role reference inside a `"use client"` module (high), or a JWT literal whose **decoded payload** asserts `role: service_role` (critical). |
 | `SECRET_COMMITTED` | high | Supabase-specific committed secrets: an `sb_secret_*`/`sbp_*` key, a PEM private-key block, or a service-role JWT in a `.env` file **or `.env` template**; plus a key-like assignment in a **real** `.env` (templates skip that generic check so placeholders stay quiet). Evidence is **masked** — never the secret. |
 
 The `critical` tier is reserved for a confirmed `service_role` credential in client
 code (a full RLS bypass). Severity order is `critical > high > medium > low > info`.
 
-The seven SQL rules run on the parsed, ordered schema state. The two source rules
+The nine SQL rules run on the parsed, ordered schema state. The two source rules
 run on raw **text** (`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs`/`.json` and `.env*`)
 and scope themselves; they decode JWT payloads with the standard `atob` +
 `TextDecoder` globals (present in Node 20+ and the browser) and **never** verify

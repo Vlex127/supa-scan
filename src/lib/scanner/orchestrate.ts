@@ -7,6 +7,8 @@ import { policyUserMetadata } from "./rules/policy-user-metadata";
 import { viewNoInvoker } from "./rules/view-no-invoker";
 import { secdefNoSearchPath } from "./rules/secdef-no-search-path";
 import { secdefNoAuthCheck } from "./rules/secdef-no-auth-check";
+import { rlsEnabledNoPolicy } from "./rules/rls-enabled-no-policy";
+import { extensionInPublic } from "./rules/extension-in-public";
 import { keyServiceRoleClient } from "./rules/key-service-role-client";
 import { secretCommitted } from "./rules/secret-committed";
 
@@ -21,6 +23,8 @@ const SCHEMA_RULES: SchemaRule[] = [
   viewNoInvoker,
   secdefNoSearchPath,
   secdefNoAuthCheck,
+  rlsEnabledNoPolicy,
+  extensionInPublic,
 ];
 
 // Source/env rules. Each scopes itself (see scope.ts) so it only inspects the file

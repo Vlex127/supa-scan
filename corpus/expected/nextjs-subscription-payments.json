@@ -9,6 +9,12 @@
       "object": "users"
     },
     {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20230530034630_init.sql",
+      "object": "customers"
+    },
+    {
       "ruleId": "SECDEF_NO_SEARCH_PATH",
       "severity": "high",
       "file": "supabase/migrations/20230530034630_init.sql",

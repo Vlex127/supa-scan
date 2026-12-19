@@ -3,6 +3,12 @@
   "parseFailures": 0,
   "findings": [
     {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/008_ai_embeddings.sql",
+      "object": "vector"
+    },
+    {
       "ruleId": "POLICY_ANON_WRITE",
       "severity": "high",
       "file": "supabase/migrations/007_notebooks_constraints.sql",

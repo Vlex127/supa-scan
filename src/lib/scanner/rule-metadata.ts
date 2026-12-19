@@ -180,6 +180,41 @@ $$;
 revoke execute on function public.admin_count() from public;`,
     },
   },
+  RLS_ENABLED_NO_POLICY: {
+    id: "RLS_ENABLED_NO_POLICY",
+    name: "RLS enabled with no policies",
+    shortDescription: "A table has RLS on but zero policies — unreachable via the API.",
+    fullDescription:
+      "Row-level security is enabled on a table but no policy exists for it, so every role is denied: the table cannot be read or written through PostgREST. Usually a migration that enabled RLS and forgot the policies (or created them on a different table). Equivalent to splinter 0008 / Security Advisor 'RLS Enabled No Policy'.",
+    defaultSeverity: "info",
+    status: "implemented",
+    remediation:
+      "Add at least one policy for the roles that must reach the table, or disable RLS if the table is intentionally inaccessible.",
+    examples: {
+      insecure: `alter table public.audit_log enable row level security;
+-- no create policy follows: every API call is denied`,
+      secure: `alter table public.audit_log enable row level security;
+
+create policy "admins read audit" on public.audit_log
+  for select to authenticated
+  using ((select auth.jwt()) ->> 'role' = 'admin');`,
+    },
+  },
+  EXTENSION_IN_PUBLIC: {
+    id: "EXTENSION_IN_PUBLIC",
+    name: "Extension installed in public schema",
+    shortDescription: "An extension's objects are exposed through the API surface.",
+    fullDescription:
+      "A CREATE EXTENSION resolved to the public schema — either explicitly (SCHEMA public) or by default, since public is the session's current schema on a standard Supabase project. Extension tables, types and functions then sit alongside application objects in the PostgREST/GraphQL surface. Equivalent to splinter 0014 / Security Advisor 'Extension in Public'. ALTER EXTENSION ... SET SCHEMA and DROP EXTENSION are tracked through migration replay.",
+    defaultSeverity: "medium",
+    status: "implemented",
+    remediation:
+      "Install into a dedicated schema: create extension if not exists pgcrypto with schema extensions; then alter extension pgcrypto set schema extensions if it already exists in public.",
+    examples: {
+      insecure: `create extension if not exists pgcrypto; -- lands in public`,
+      secure: `create extension if not exists pgcrypto with schema extensions;`,
+    },
+  },
   KEY_SERVICE_ROLE_CLIENT: {
     id: "KEY_SERVICE_ROLE_CLIENT",
     name: "service_role key in client code",

@@ -89,3 +89,11 @@ Pin accordingly: the GitHub Action is consumed by full commit SHA or the moving
 - **Parity matrix** (`docs/PARITY.md`): every rule mapped to its splinter lint /
   Security Advisor equivalent, uncovered advisor lints with feasibility notes,
   and documented divergences.
+- **`RLS_ENABLED_NO_POLICY`** (info) — flags tables with RLS enabled but zero
+  policies (advisor `0008_rls_enabled_no_policy`): unreachable via the API,
+  usually a forgotten `CREATE POLICY`. Fires on deliberate lockdown patterns
+  too — informational by design. *New rule — may add findings.*
+- **`EXTENSION_IN_PUBLIC`** (medium) — flags extensions resolved to the `public`
+  schema (advisor `0014_extension_in_public`), explicitly or by session
+  default. `ALTER EXTENSION ... SET SCHEMA` and `DROP EXTENSION` are tracked
+  through migration replay. *New rule — may add findings.*

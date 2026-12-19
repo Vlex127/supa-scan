@@ -3,6 +3,12 @@
   "parseFailures": 0,
   "findings": [
     {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/021_fix_pgnet_and_relay.sql",
+      "object": "pg_net"
+    },
+    {
       "ruleId": "POLICY_ANON_WRITE",
       "severity": "high",
       "file": "supabase/migrations/001_init.sql",
@@ -55,6 +61,12 @@
       "severity": "high",
       "file": "supabase/migrations/022_set_relay_config.sql",
       "object": "public.bonfire_relay_config"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/021_fix_pgnet_and_relay.sql",
+      "object": "public.bonfire_participants"
     },
     {
       "ruleId": "SECDEF_NO_AUTH_CHECK",

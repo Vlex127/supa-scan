@@ -91,7 +91,7 @@ describe("toSarif", () => {
     // still is not). implementedRuleIds() is the single source of truth for this.
     expect(ids).toContain("KEY_SERVICE_ROLE_CLIENT");
     expect(ids).toContain("SECRET_COMMITTED");
-    expect(driver.rules).toHaveLength(9);
+    expect(driver.rules).toHaveLength(11);
     // results = the two findings only; the parse failure is NOT a result.
     const results = sarif.runs[0].results;
     expect(results).toHaveLength(2);

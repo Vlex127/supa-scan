@@ -3,6 +3,18 @@
   "parseFailures": 0,
   "findings": [
     {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/0001_init.sql",
+      "object": "pgcrypto"
+    },
+    {
+      "ruleId": "EXTENSION_IN_PUBLIC",
+      "severity": "medium",
+      "file": "supabase/migrations/0032_discord_relay.sql",
+      "object": "pg_net"
+    },
+    {
       "ruleId": "POLICY_ANON_WRITE",
       "severity": "high",
       "file": "supabase/migrations/0006_admin_and_ship_spacing.sql",
@@ -25,6 +37,120 @@
       "severity": "high",
       "file": "supabase/migrations/20261026130000_profile_accounts.sql",
       "object": "profile_accounts"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0032_discord_relay.sql",
+      "object": "discord_relay_log"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/0032_discord_relay.sql",
+      "object": "discord_webhooks"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20260913171959_admin_account_deletions_log.sql",
+      "object": "admin_account_deletions"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20260913180000_admin_password_resets.sql",
+      "object": "admin_password_resets"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026120100_challenge_foundation.sql",
+      "object": "challenge_entries"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026120100_challenge_foundation.sql",
+      "object": "challenge_evidence"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026120100_challenge_foundation.sql",
+      "object": "challenge_fetch_log"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026120100_challenge_foundation.sql",
+      "object": "challenge_setup"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026120100_challenge_foundation.sql",
+      "object": "challenge_wom"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026130100_challenge_all_accounts.sql",
+      "object": "challenge_entry_accounts"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261026160000_game_signups.sql",
+      "object": "game_signups"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261116120100_regions_mode.sql",
+      "object": "region_unlocks"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261121120000_plugin_tokens.sql",
+      "object": "plugin_tokens"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261121120100_plugin_drops.sql",
+      "object": "plugin_intake_log"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261121120100_plugin_drops.sql",
+      "object": "plugin_waiting"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261121120100_plugin_drops.sql",
+      "object": "plugin_waiting_copies"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261207180000_buy_ins.sql",
+      "object": "buyin_payments"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261207180000_buy_ins.sql",
+      "object": "buyin_shots"
+    },
+    {
+      "ruleId": "RLS_ENABLED_NO_POLICY",
+      "severity": "info",
+      "file": "supabase/migrations/20261207180000_buy_ins.sql",
+      "object": "game_buyins"
     },
     {
       "ruleId": "SECRET_COMMITTED",

@@ -8,8 +8,8 @@
 // reachable code — a full RLS bypass, worse than the SQL misconfigurations.
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
-// The fixed rule allowlist. SQL rules (1-7) operate on the parsed, ordered
-// schema state; source rules (8-9) operate on raw file text.
+// The fixed rule allowlist. SQL rules (1-9) operate on the parsed, ordered
+// schema state; source rules (10-11) operate on raw file text.
 // PARSE_FAILED is a diagnostic kind, not a rule: it marks a file the scanner
 // could not analyze, so a clean result never silently hides unread input.
 export const RULE_IDS = [
@@ -20,6 +20,8 @@ export const RULE_IDS = [
   "VIEW_NO_SECURITY_INVOKER",
   "SECDEF_NO_SEARCH_PATH",
   "SECDEF_NO_AUTH_CHECK",
+  "RLS_ENABLED_NO_POLICY",
+  "EXTENSION_IN_PUBLIC",
   "KEY_SERVICE_ROLE_CLIENT",
   "SECRET_COMMITTED",
   "PARSE_FAILED",
@@ -125,11 +127,22 @@ export interface FunctionState {
   line: number;
 }
 
+export interface ExtensionState {
+  name: string;
+  // The schema the extension resolves to. `CREATE EXTENSION` without SCHEMA
+  // installs into the session's current schema — `public` on a default
+  // Supabase project — so the state builder stores the resolved value.
+  schema: string;
+  file: string;
+  line: number;
+}
+
 export interface SchemaState {
   tables: TableState[];
   policies: PolicyState[];
   views: ViewState[];
   functions: FunctionState[];
+  extensions: ExtensionState[];
 }
 
 // A coarse, FIXED classification of why a file failed to parse. We deliberately do

@@ -51,7 +51,8 @@ describe("RLS_DISABLED", () => {
         ["supabase/migrations/0002.sql", "alter table public.todos enable row level security;"],
       ),
     );
-    expect(result.findings).toHaveLength(0);
+    // No RLS_DISABLED — but RLS-on with zero policies is its own info finding.
+    expect(ids(result)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 
   it("re-flags a table when a later migration DISABLEs its RLS (ordered state)", async () => {
@@ -72,7 +73,7 @@ describe("RLS_DISABLED", () => {
         ["supabase/migrations/0002.sql", "alter table todos enable row level security;"],
       ),
     );
-    expect(result.findings).toHaveLength(0);
+    expect(ids(result)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 
   it("flags only the unprotected table when a migration mixes both", async () => {
@@ -85,8 +86,15 @@ describe("RLS_DISABLED", () => {
         ].join("\n"),
       ),
     );
-    expect(result.findings).toHaveLength(1);
-    expect(result.findings[0].object).toBe("public.audit_log");
+    // audit_log: RLS never enabled → RLS_DISABLED. todos: RLS on, no policies
+    // → RLS_ENABLED_NO_POLICY (info). Neither is clean, but for different rules.
+    expect(result.findings).toHaveLength(2);
+    expect(result.findings.find((f) => f.ruleId === "RLS_DISABLED")?.object).toBe(
+      "public.audit_log",
+    );
+    expect(result.findings.find((f) => f.ruleId === "RLS_ENABLED_NO_POLICY")?.object).toBe(
+      "public.todos",
+    );
   });
 
   it("ignores tables in a non-public schema", async () => {
@@ -116,7 +124,7 @@ describe("RLS_DISABLED", () => {
         ].join("\n"),
       ),
     );
-    expect(result.findings).toHaveLength(0);
+    expect(ids(result)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 
   it("preserves quoted-case so an unquoted ALTER does not match a quoted table", async () => {
@@ -137,7 +145,7 @@ describe("RLS_DISABLED", () => {
         ].join("\n"),
       ),
     );
-    expect(match.findings).toHaveLength(0);
+    expect(ids(match)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 });
 
@@ -209,7 +217,8 @@ describe("POLICY_PERMISSIVE", () => {
         ].join("\n"),
       ),
     );
-    expect(result.findings).toHaveLength(0);
+    // Permissive policy gone — but RLS-on with zero policies remains (info).
+    expect(ids(result)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 
   it("a later ALTER POLICY ... WITH CHECK (true) makes a clean write policy permissive", async () => {
@@ -520,7 +529,8 @@ describe("migration scoping", () => {
       ),
     );
     expect(result.complete).toBe(true);
-    expect(result.findings).toHaveLength(0);
+    // todos: RLS on, no policies → info finding only; evil never entered state.
+    expect(ids(result)).toEqual(["RLS_ENABLED_NO_POLICY"]);
   });
 
   it("does not parse-fail on unparseable non-migration SQL", async () => {
@@ -572,6 +582,96 @@ describe("migration scoping", () => {
   });
 });
 
+describe("RLS_ENABLED_NO_POLICY", () => {
+  it("flags a table with RLS enabled but zero policies (info)", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/0001.sql",
+        "create table public.audit_log (id bigint primary key);\n" +
+          "alter table public.audit_log enable row level security;",
+      ]),
+    );
+    const finding = result.findings.find((f) => f.ruleId === "RLS_ENABLED_NO_POLICY");
+    expect(finding).toBeDefined();
+    expect(finding?.severity).toBe("info");
+    expect(finding?.object).toBe("public.audit_log");
+  });
+
+  it("does not flag when a policy exists — including one added in a later migration", async () => {
+    const result = await runScan(
+      files(
+        ["supabase/migrations/0001.sql", "create table public.t (id int);\nalter table public.t enable row level security;"],
+        ["supabase/migrations/0002.sql", "create policy p on public.t for select to authenticated using (true);"],
+      ),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("RLS_ENABLED_NO_POLICY");
+  });
+
+  it("does not flag RLS-disabled tables (that is RLS_DISABLED's job) or policy-less non-RLS tables", async () => {
+    const result = await runScan(
+      files(["supabase/migrations/0001.sql", "create table public.t (id int);"]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("RLS_ENABLED_NO_POLICY");
+  });
+
+  it("matches policies written with an explicit public. qualifier to unqualified tables", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/0001.sql",
+        "create table todos (id int);\n" +
+          "alter table todos enable row level security;\n" +
+          "create policy p on public.todos for select to authenticated using (true);",
+      ]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("RLS_ENABLED_NO_POLICY");
+  });
+});
+
+describe("EXTENSION_IN_PUBLIC", () => {
+  it("flags create extension with no schema (defaults to public)", async () => {
+    const result = await runScan(
+      files(["supabase/migrations/0001.sql", "create extension if not exists pgcrypto;"]),
+    );
+    const finding = result.findings.find((f) => f.ruleId === "EXTENSION_IN_PUBLIC");
+    expect(finding).toBeDefined();
+    expect(finding?.severity).toBe("medium");
+    expect(finding?.object).toBe("pgcrypto");
+  });
+
+  it("flags explicit schema public but not a dedicated schema", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/0001.sql",
+        "create extension pgcrypto with schema public;\n" +
+          "create extension pg_trgm with schema extensions;",
+      ]),
+    );
+    const findings = result.findings.filter((f) => f.ruleId === "EXTENSION_IN_PUBLIC");
+    expect(findings).toHaveLength(1);
+    expect(findings[0].object).toBe("pgcrypto");
+  });
+
+  it("tracks ALTER EXTENSION ... SET SCHEMA out of public", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/0001.sql",
+        "create extension pgcrypto;\nalter extension pgcrypto set schema extensions;",
+      ]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("EXTENSION_IN_PUBLIC");
+  });
+
+  it("tracks DROP EXTENSION removing the finding", async () => {
+    const result = await runScan(
+      files([
+        "supabase/migrations/0001.sql",
+        "create extension pgcrypto;\ndrop extension pgcrypto;",
+      ]),
+    );
+    expect(result.findings.map((f) => f.ruleId)).not.toContain("EXTENSION_IN_PUBLIC");
+  });
+});
+
 describe("scanner robustness", () => {
   it("handles a multi-statement file with comments and block comments", async () => {
     const result = await runScan(
@@ -585,7 +685,8 @@ describe("scanner robustness", () => {
         ].join("\n"),
       ),
     );
-    expect(ids(result)).toEqual(["RLS_DISABLED"]);
+    // b: RLS never enabled → RLS_DISABLED. a: RLS on, no policies → info.
+    expect(ids(result)).toEqual(["RLS_DISABLED", "RLS_ENABLED_NO_POLICY"]);
     expect(result.findings[0].object).toBe("public.b");
     expect(result.complete).toBe(true);
   });
