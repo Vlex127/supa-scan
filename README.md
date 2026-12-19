@@ -136,7 +136,7 @@ jobs:
       actions: read # required by the codeql-action SARIF uploader
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Vlex127/supa-scan@49cf6e98ed33b87c15bb6ef85942b099caef6e85
+      - uses: Vlex127/supa-scan@011d1e16a72d88693196a41e0868556fc1b8de6a
         with:
           path: . # project root to scan, relative to the workspace (default: repo root)
           fail-on: high # critical | high | medium | low | info (default: high)
