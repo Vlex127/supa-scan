@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   // that can't rewrite `/foo` → `/foo.html` — serves the in-app extensionless links
   // (e.g. `/rules/RLS_DISABLED`) on a hard load or deep link.
   trailingSlash: true,
+  experimental: {
+    agentUpgrade: "security",
+  },
   turbopack: {
     rules: {
       "*.css": {
